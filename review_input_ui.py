@@ -9,7 +9,7 @@ def render_inputs(st, original, sources, store):
     from workflow_steps_ui import render_step_heading
     # One section heading keeps the originals wider than nested expanders did.
     render_step_heading(st, 2)
-    st.caption('左の原本と、右の品目・合計を見比べます。合っていれば右下にチェック。見積書以外の資料は「参考資料として残す」を選びます。')
+    st.caption('原本と読み取った品目・合計を見比べます。合っていれば「原本と品目・数量・金額が合っています」にチェックしてください。見積書以外の資料は「参考資料として残す」を選びます。')
     rows = copy.deepcopy(st.session_state.get('_review_assistant_rows', original))
     for index, source in enumerate(sources, 1):
         rows = render_source(st, source, store, index, rows)
@@ -20,6 +20,8 @@ def render_inputs(st, original, sources, store):
     from estimate_review import source_provisional_active
     provisional = any(source_provisional_active(source, rows) for source in sources if not source.get('confirmed'))
     remaining = [source for source in sources if not source.get('confirmed') and not source_provisional_active(source, rows)]
+    from character_guide import sources_checked, enabled
+    sources_checked(st, sources, rows, remaining, provisional)
     if remaining:
         st.info(f'あと{len(remaining)}件を確認すると、金額を決める工程へ進めます。下の名前を押すと、その資料に戻れます。')
         for source in remaining:
@@ -31,8 +33,10 @@ def render_inputs(st, original, sources, store):
         from workflow_steps_ui import render_next_action
         if provisional:
             st.info('次は、社内確認用の仮見積の金額を決めます。')
-            render_next_action(st, 3, '次へ：仮見積の金額を決める')
+            if not enabled(st):
+                render_next_action(st, 3, '次へ：仮見積の金額を決める')
         else:
             st.success('確認できました。次はお客様に出す金額を決めます。')
-            render_next_action(st, 3, '次へ：金額を決める')
+            if not enabled(st):
+                render_next_action(st, 3, '次へ：金額を決める')
     return rows, sources

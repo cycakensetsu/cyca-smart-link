@@ -141,6 +141,8 @@ class LineItem:
     row_id: str = ''
     source_id: str = ''  # Internal boundary identity; never printed.
     source_project: str = ''  # Customer-safe source context, without issuer/file names.
+    amount_only: bool = False
+    amount_only_evidence: dict = None
 
 
 @dataclass
@@ -1123,6 +1125,24 @@ def _validate_estimate(estimate: Estimate) -> Tuple[List[str], List[str]]:
     for idx, item in enumerate(
         (i for c in estimate.categories for i in c.items), start=1
     ):
+        if item.amount_only:
+            proof = item.amount_only_evidence or {}
+            import re
+            from native_cover_evidence import compact, integer
+            valid = (estimate.pour_layout and item.qty is None and item.unit == '' and item.unit_price is None
+                and proof.get('kind') == 'printed_amount_only_fee'
+                and proof.get('source_sha256') == item.source_id
+                and re.fullmatch(r'[a-f0-9]{64}', str(item.source_id)) is not None
+                and compact(item.name) == compact(proof.get('name'))
+                and re.fullmatch('諸経費|法定福利費', compact(item.name)) is not None
+                and integer(proof.get('page')) is not None and integer(proof.get('page')) > 0
+                and integer(proof.get('amount')) is not None and integer(proof.get('amount')) > 0
+                and compact(proof.get('evidence')).replace(',', '')
+                    == compact(proof.get('name'))+str(proof.get('amount'))
+                and integer(item.amount) is not None and item.amount > 0)
+            if not valid:
+                errors.append(f'No.{idx} の金額行と原本の根拠を確認してください。')
+            continue
         qty = _to_number(item.qty)
         if not item.name or not item.unit or qty <= 0:
             errors.append(f"No.{idx} の品名・数量・単位を確認してください。")

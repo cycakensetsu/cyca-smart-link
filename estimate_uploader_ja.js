@@ -1,6 +1,6 @@
 // Translate the app's existing uploader, keeping its native input and handlers.
 (() => {
-  const selector = '.st-key-beginner_intake [data-testid="stFileUploaderDropzone"]';
+  const selector = '.st-key-beginner_intake [data-testid="stFileUploaderDropzone"], .st-key-character_hub [data-testid="stFileUploaderDropzone"], [class*="st-key-company_setup_"] [data-testid="stFileUploaderDropzone"]';
   const browse = 'ファイルを選ぶ';
   const installed = Symbol.for('cyca.estimateUploaderJapanese');
   if (document[installed]) {

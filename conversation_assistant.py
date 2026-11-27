@@ -334,7 +334,9 @@ def comparison_figures(context):
     """Calculate optional discussion figures using the same allocator as export."""
     from estimate_review import allocate
     try:
-        rows = [r for r in context['rows'] if r['採用']]
+        from amount_only_lines import pricing_rows
+        rows = pricing_rows([r for r in context['rows'] if r['採用']],
+                            {s['id']: s for s in context.get('sources', [])})
         cost = sum(integer(r['原価金額']) for r in rows)
         if cost <= 0:
             return []

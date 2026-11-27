@@ -10,7 +10,12 @@ from markup_rules import fixed_price, line_amount, measured_add_cap
 
 def input_context(rows, targets, tax_rate, requested_discount, rounding=None):
     from estimate_review import clean, digest, integer
-    facts = [{k:clean(v) for k,v in r.items() if k != '__source_rounding_approved'} for r in rows]
+    from amount_only_lines import restore_original_fields
+    import copy
+    facts = restore_original_fields(copy.deepcopy(rows))
+    facts = [{k:clean(v) for k,v in r.items() if k not in
+              ('__source_rounding_approved', '__amount_only_calculation', '__amount_only_original')
+              and not (k == '見積単価' and r.get('原本金額行の根拠'))} for r in facts]
     return digest([facts,[t.__dict__ for t in targets],tax_rate,integer(requested_discount)] + ([] if rounding is None else [rounding]))
 
 

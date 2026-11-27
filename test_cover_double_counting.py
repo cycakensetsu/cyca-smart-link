@@ -65,6 +65,27 @@ class CoverDoubleCounting(unittest.TestCase):
         for data in (original_pdf(unrelated=True),original_pdf(unlisted=True),b'not pdf'):
             output,_=self.reconcile(rows,summaries,data)
             self.assertEqual(len(output),17)
+
+    def test_geometry_supersedes_only_same_subtotal_and_keeps_uncertainty(self):
+        rows, summaries = fixture()
+        duplicate = dict(method='ocr', status='unverified', page=2, scope='section',
+                         section='作業代', printed_subtotal=500000, computed_subtotal=None,
+                         difference=None, printed_evidence='作業代小計 （税抜） 500,000円')
+        other_checks = [dict(duplicate, page=None), dict(duplicate, page=1),
+                        dict(duplicate, printed_evidence='諸経費小計 500,000'),
+                        dict(duplicate, section='別の施工範囲'),
+                        dict(duplicate, computed_subtotal=470000),
+                        dict(duplicate, computed_subtotal=470000, difference=-30000),
+                        dict(duplicate, printed_evidence='')]
+        summaries.append(dict(__source_name=NAME, __subtotal_checks=[duplicate, *other_checks]))
+        _, result = self.reconcile(rows, summaries, original_pdf())
+        checks = [check for item in result for check in item.get('__subtotal_checks', [])]
+        self.assertEqual(checks[0]['method'], 'native_geometry')
+        self.assertNotIn(duplicate, checks)
+        self.assertEqual(checks[1:], other_checks)
+
+        _, uncertain = self.reconcile(rows, summaries, original_pdf(unlisted=True))
+        self.assertIn(duplicate, [check for item in uncertain for check in item.get('__subtotal_checks', [])])
     def test_wrong_row_amount_missing_page_or_duplicate_row_never_proves_aggregate(self):
         for change in ('amount','page','duplicate','missing','other_source'):
             rows,summaries=fixture()

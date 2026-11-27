@@ -470,6 +470,8 @@ def normalize_summary_data(summary_sources: List[Dict]) -> Dict:
                 "工事名称": normalize_text(_first_present(source, ["工事名称", "工事名", "件名", "project_name"], "")),
                 "工事項目": source_items,
                 "表紙集計照合": source.get("表紙集計照合", []),
+                "原本合計根拠": source.get("原本合計根拠"),
+                "OCR要約の照合": source.get("OCR要約の照合", []),
                 "原本備考": source_notes,
                 "annotation_review": dict(annotation_review) if annotation_review else None,
                 "小計": parse_money(_first_present(source, ["小計", "subtotal"])),
@@ -1272,12 +1274,14 @@ def build_intermediate_dataframe(records: List[Dict]) -> Tuple[pd.DataFrame, Dic
                 "見積単価": unit_price if unit_price is not None else pd.NA,
                 "見積金額": amount if amount is not None else pd.NA,
                 "備考": " / ".join(note_parts),
+                "原本備考": normalize_text(record.get("備考", "")),
+                "自動補足後の備考": " / ".join(note_parts),
                 "元ファイル": source_identity(record.get("__source_name", "")),
                 "ページ": record.get("__page_number", ""),
             }
         )
 
-    df = pd.DataFrame(rows, columns=OUTPUT_COLUMNS + ["仕様", "工事種別", "部位", "抽出元テキスト範囲", "元ファイル", "ページ"])
+    df = pd.DataFrame(rows, columns=OUTPUT_COLUMNS + ["仕様", "工事種別", "部位", "抽出元テキスト範囲", "元ファイル", "ページ", "原本備考", "自動補足後の備考"])
     for col in ["数量", "原価単価", "原価金額", "上乗せ額", "見積単価", "見積金額"]:
         df[col] = pd.to_numeric(df[col], errors="coerce")
     return df, totals

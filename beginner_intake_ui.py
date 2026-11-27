@@ -1,3 +1,4 @@
+from guide_theme import line as guide_text
 """One clear next action for employees; no change to file intake or permissions."""
 from contextlib import nullcontext
 from inspect import signature
@@ -20,6 +21,13 @@ outline:3px solid #167291;outline-offset:3px}
 
 
 def render_intake(st, *, key, max_upload_size=None, guided=True):
+    from character_guide import enabled, input_area
+    with input_area(st):
+        return _render_intake(st, key=key, max_upload_size=max_upload_size, guided=guided,
+                              guide_shown=enabled(st))
+
+
+def _render_intake(st, *, key, max_upload_size=None, guided=True, guide_shown=False):
     active = bool(guided and st.session_state.get('_review_original_rows'))
     if guided:
         st.html(STYLE)
@@ -29,7 +37,8 @@ def render_intake(st, *, key, max_upload_size=None, guided=True):
         with st.container(key='beginner_intake'):
             render_step_heading(st, 1)
             if not active:
-                st.markdown('**まず、業者から届いた見積書を選んでください。**')
+                if not guide_shown:
+                    st.markdown('**まず、業者から届いた見積書を選んでください。**')
                 st.caption('PDF・写真に対応しています。複数の業者分も一度に選べます。')
             else:
                 st.caption('別の見積書を選ぶと、この画面は新しい見積に切り替わります。')
@@ -45,6 +54,9 @@ def render_intake(st, *, key, max_upload_size=None, guided=True):
 
 def render_resume_action(st):
     """Use the current step after the review widgets have run."""
+    from character_guide import enabled
+    if enabled(st):
+        return
     if not st.session_state.get('_review_original_rows'):
         return
     step = max(2, current_step(st.session_state))
@@ -58,6 +70,11 @@ def render_resume_action(st):
 
 
 def render_read_button(st, label, *, guided, active):
+    from character_guide import enabled, action_button, phase
+    if enabled(st) and guided and not active:
+        phase(st, '見積書を読み取る', guide_text('selected'),
+              next_instruction=f'「{label}」を押して、読み取りを始めてください。')
+        return action_button(st, label, key='beginner_estimate_read', type='primary', width='stretch')
     if not guided:
         return st.button(label)
     with st.container(key='beginner_read_button'):

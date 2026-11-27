@@ -254,6 +254,37 @@ def combine_checks(native, ocr):
     return sorted(result, key=lambda c: (c["page"] is None, c["page"] or 0))
 
 
+def covered_by_verified_work_subtotal(check, original_checks):
+    """Recognize the same printed footer after a complete native geometry proof."""
+    if not isinstance(check, dict) or check.get('method') != 'ocr' or check.get('status') != 'unverified':
+        return False
+    if check.get('difference') not in (None, 0):
+        return False
+
+    def footer(evidence):
+        match = re.fullmatch(r'(作業代小計|小計)(?:\(税抜\))?[:=]?[¥￥]?([\d,]+)(?:円)?', _key(evidence))
+        return (match[1], money(match[2])) if match else None
+
+    printed = check.get('printed_subtotal')
+    label_and_amount = footer(check.get('printed_evidence'))
+    page = check.get('page')
+    if not label_and_amount or not isinstance(printed, int) or label_and_amount[1] != printed or not _page(page):
+        return False
+    if check.get('computed_subtotal') not in (None, printed):
+        return False
+    scope, section = check.get('scope'), check.get('section')
+    same_range = (scope in ('page', 'unknown') and not section
+                  or scope == 'section' and section == '作業代' and label_and_amount[0] == '作業代小計')
+    if not same_range:
+        return False
+    matches = [proof for proof in original_checks
+               if proof.get('page') == page and proof.get('scope') == 'page'
+               and proof.get('method') == 'native_geometry' and proof.get('status') == 'matched'
+               and proof.get('printed_subtotal') == proof.get('computed_subtotal') == printed
+               and footer(proof.get('printed_evidence')) == label_and_amount]
+    return len(matches) == 1
+
+
 def manual_clean_candidate(check):
     """A visually checked tied OCR result can be confirmed; uncertainty cannot."""
     if (check.get("method") not in ("ocr", "native_text") or check.get("status") != "unverified"

@@ -11,9 +11,9 @@ import sys
 import threading
 
 _ROOT = Path(__file__).resolve().parent
-_MODULES = ('login_ui', 'pdf_worker', 'product_design', 'work_effects', 'markup_rules', 'round_pricing', 'estimate_pipeline', 'row_evidence_review', 'row_evidence_gate', 'print_text_height', 'template_fill_test_v2', 'horizontal_estimate_flow',
+_MODULES = ('login_ui', 'pdf_worker', 'product_design', 'work_effects', 'markup_rules', 'round_pricing', 'native_cover_evidence', 'amount_only_lines', 'estimate_pipeline', 'row_evidence_review', 'row_evidence_gate', 'print_text_height', 'template_fill_test_v2', 'horizontal_estimate_flow',
             'print_layout', 'reference_layout', 'estimate_review', 'pricing_options', 'pricing_options_ui', 'vault_archive', 'shared_storage', 'saved_quotes', 'storage_health',
-            'cyca_reference', 'source_table', 'gemini_request_gate', 'gemini_resilience', 'source_sections', 'document_scopes', 'source_annotations', 'source_extraction', 'extraction_batch', 'complete_document_cache', 'source_variants', 'source_amounts', 'source_subtotal_checks', 'source_subtotal_review_ui', 'source_rounding', 'source_spec_history', 'item_correction_ui', 'source_review_ui', 'workflow_steps_ui', 'beginner_intake_ui', 'estimate_session', 'review_input_ui', 'review_findings_ui',
+            'cyca_reference', 'source_table', 'gemini_request_gate', 'gemini_resilience', 'source_sections', 'document_scopes', 'source_annotations', 'source_extraction', 'extraction_batch', 'complete_document_cache', 'source_variants', 'source_amounts', 'source_subtotal_checks', 'source_subtotal_review_ui', 'source_rounding', 'source_spec_history', 'item_correction_ui', 'source_review_ui', 'workflow_steps_ui', 'guide_access', 'guide_theme', 'character_guide', 'beginner_intake_ui', 'estimate_session', 'review_input_ui', 'review_findings_ui',
             'conversation_assistant', 'conversation_ui', 'pour_layout',
             'output_preview_ui', 'review_ui', 'saved_read_resume', 'work_drafts', 'browser_backups', 'legacy_exports')
 _lock = vars(threading).setdefault('_cyca_release_lock',globals().get('_lock') or threading.RLock())
@@ -25,7 +25,7 @@ def _source_fingerprint():
     for name in _MODULES:
         result.update(name.encode())
         result.update((_ROOT / (name + '.py')).read_bytes())
-    for asset in sorted([_ROOT / 'estimate_uploader_ja.js',
+    for asset in sorted([_ROOT / 'guide_theme.json', *(_ROOT / 'assets').glob('*.svg'), *(_ROOT / 'assets').glob('*.png'), _ROOT / 'estimate_uploader_ja.js',
                          *(_ROOT / 'work_effects_frontend').glob('*'),
                          *(_ROOT / 'browser_backups_frontend').glob('*')]):
         if asset.is_file():

@@ -175,6 +175,8 @@ def capture_extraction(st, detail, summaries, records, read_errors=()):
     for source in sources:
         source.update(confirmed=False, reference_only=False, reference_confirmed=False)
         source['read_errors'] = [e for e in read_errors if e['source'] == source['name']]
+        source['native_original_totals'] = [item['原本合計根拠'] for item in (summaries or {}).get('summary_sources', [])
+            if item.get('元ファイル') == source['name'] and item.get('原本合計根拠')]
         source['aggregate_reconciliations'] = [item for summary in (summaries or {}).get('summary_sources', [])
             if summary.get('元ファイル') == source['name'] for item in summary.get('表紙集計照合', [])]
     rows = review_rows(detail, sources)
@@ -275,6 +277,8 @@ def prepare_profit_choices(state, context):
 
 
 def _render_review_plan(st,api_key,original,rows,sources):
+    from character_guide import enabled as guide_enabled, phase as guide_phase, action_button, action_area, amount_area
+    from guide_theme import line as guide_text
     from conversation_ui import working_context, render_conversation
     from workflow_steps_ui import render_step_heading
     from estimate_review import source_provisional_active
@@ -282,6 +286,8 @@ def _render_review_plan(st,api_key,original,rows,sources):
     beginner = st.session_state.get('_review_beginner_guided') is True
     from estimate_session import is_session_estimate
     live = is_session_estimate(st.session_state)
+    if guide_enabled(st):
+        st.html('<div id="guide-price-inputs" style="scroll-margin-top:80px"></div>')
     render_step_heading(st, 3)
     if provisional:
         st.warning('仮見積（社内確認用）。原本の金額が未確定のため、提出用のPDFは作成できません。' if live
@@ -332,12 +338,12 @@ def _render_review_plan(st,api_key,original,rows,sources):
     if simple_profit:
         amount_key='review_target_'+digest(['全体','上乗せ額','全体'])
         if beginner:
-            with amount_slot.container():
-                value = st.number_input('上乗せする金額（円）', value=0.0, min_value=0.0,
+            with (amount_area(st) if guide_enabled(st) else amount_slot.container()):
+                value = st.number_input('上乗せする金額（円）', value='min', min_value=0.0,
                     step=10000.0, key=amount_key)
                 st.caption('そのままの金額で作るときは、0円です。')
         else:
-            value = st.number_input('上乗せする利益（円）', value=0.0, min_value=0.0, step=10000.0,
+            value = st.number_input('上乗せする利益（円）', value='min', min_value=0.0, step=10000.0,
                 key=amount_key)
             st.caption('仕入金額に加える金額です。0円なら仕入金額のまま作ります。話さず、ここに直接入力しても進められます。')
         targets = [Target('全体','全体','上乗せ額',value)]
@@ -345,11 +351,14 @@ def _render_review_plan(st,api_key,original,rows,sources):
         metadata['相談反映記録'] = st.session_state['_review_conversation_record']
     from output_preview_ui import page_controls, render_preview
     metadata = page_controls(st, rows, metadata)
-    with st.expander('声・文字で相談する（任意）' if beginner else '話して・文字で相談する（相談して決めたいとき）',
-                     expanded=bool(st.session_state.get('_review_proposal') or st.session_state.get('_review_assistant_notice'))):
-        render_conversation(st, api_key, working_context(rows, sources, targets, discount, metadata), show_heading=False)
+    if not guide_enabled(st):
+        with st.expander('声・文字で相談する（任意）' if beginner else '話して・文字で相談する（相談して決めたいとき）',
+                         expanded=bool(st.session_state.get('_review_proposal') or st.session_state.get('_review_assistant_notice'))):
+            render_conversation(st, api_key, working_context(rows, sources, targets, discount, metadata), show_heading=False)
     from round_pricing import render_settings
-    rounding = render_settings(st, rows, targets, digest, compact=beginner)
+    from amount_only_lines import pricing_rows
+    rounding = render_settings(st, pricing_rows(rows, {s['id']: s for s in sources}),
+                               targets, digest, compact=beginner)
     if rounding is not None:
         metadata['個別単価案'] = rounding
     decision_context = digest([rows, sources, [target.__dict__ for target in targets], discount, rounding])
@@ -389,7 +398,11 @@ def _render_review_plan(st,api_key,original,rows,sources):
         st.dataframe(pd.DataFrame([totals]), hide_index=True, width="stretch")
     with st.expander('品目ごとの金額・工種別の内訳を見る'):
         result_rows = pd.DataFrame(draft["payload"]["計算明細"])
-        st.dataframe(result_rows[[c for c in ("品名", "数量", "単位", "原価単価", "原価金額", "見積単価", "見積金額", "上乗せ額", "見積元", "工事種別") if c in result_rows]], hide_index=True, width="stretch")
+        visible_rows = result_rows.copy()
+        for field in ('数量', '原価単価', '見積単価'):
+            if field in visible_rows:
+                visible_rows[field] = pd.to_numeric(visible_rows[field], errors='coerce')
+        st.dataframe(visible_rows[[c for c in ("品名", "数量", "単位", "原価単価", "原価金額", "見積単価", "見積金額", "上乗せ額", "見積元", "工事種別") if c in visible_rows]], hide_index=True, width="stretch")
         if not result_rows.empty and "見積金額" in result_rows:
             for col in ("見積元", "工事種別"):
                 st.write(col + "ごとの原価・売価")
@@ -403,8 +416,12 @@ def _render_review_plan(st,api_key,original,rows,sources):
         if render_preview(st, draft, preview_allowed(draft) and not missing_names, provisional=True):
             st.session_state['_review_workflow_step'] = 4
         return
-    preview_ready = (render_preview(st, draft, preview_allowed(draft) and not missing_names, beginner=True)
-                     if beginner else render_preview(st, draft, preview_allowed(draft) and not missing_names))
+    allowed = preview_allowed(draft) and not missing_names
+    if beginner:
+        preview_ready = render_preview(st, draft, allowed, beginner=True,
+                                       markup_entered=not simple_profit or value > 0)
+    else:
+        preview_ready = render_preview(st, draft, allowed)
     if preview_ready:
         st.session_state['_review_workflow_step'] = 4
     if beginner:
@@ -432,11 +449,17 @@ def _render_review_plan(st,api_key,original,rows,sources):
         with create_slot.container():
             if beginner:
                 st.subheader('これで見積書を作りますか？', anchor=False)
-                create_clicked = st.button('はい、PDFを作る', type='primary', width='stretch',
-                    key='review_beginner_approve_' + draft['fingerprint'])
+                if guide_enabled(st):
+                    guide_phase(st, 'PDF作成前の最終確認', guide_text('confirm',total=totals['税込売価']))
+                    create_clicked = action_button(st, 'はい、PDFを作る', type='primary', width='stretch',
+                        key='review_beginner_approve_' + draft['fingerprint'])
+                else:
+                    create_clicked = st.button('はい、PDFを作る', type='primary', width='stretch',
+                        key='review_beginner_approve_' + draft['fingerprint'])
             else:
                 create_clicked = st.button("この内容で見積書を作成", type='primary', disabled=not (valid and agree and preview_ready), key="review_approve")
     if create_clicked:
+        st.session_state.pop('_guide_reply', None)
         try:
             approval = approve(draft, st.session_state["username"])
             result = build_approved_estimate(draft, approval)
@@ -465,9 +488,12 @@ def _render_review_plan(st,api_key,original,rows,sources):
         if not beginner and not live:
             st.caption('印刷・お客様への提出にはPDFを使います。Numbers用ファイルも、必要な場合だけ保存できます。')
         filename = result.file_name.removesuffix('.xlsx') + '.pdf'
+        if guide_enabled(st):
+            guide_phase(st, 'PDFをPCに保存する', guide_text('save'), mood='complete')
         if live:
-            st.download_button("PDFを保存", result.pdf_data, type='primary', file_name=filename,
-                               key="review_pdf", mime='application/pdf', on_click='ignore')
+            with action_area(st):
+                st.download_button("PDFを保存", result.pdf_data, type='primary', file_name=filename,
+                                   key="review_pdf", mime='application/pdf', on_click='ignore')
         else:
             st.download_button("PDFを保存", result.pdf_data, type='primary', file_name=filename,
                                key="review_pdf", on_click=download_cue)

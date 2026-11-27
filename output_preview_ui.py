@@ -1,3 +1,4 @@
+from guide_theme import line as guide_text
 """Review the actual template pages before consenting to final PDF output."""
 from estimate_review import build_preview, estimate_for_output
 from conversation_assistant import print_rows
@@ -31,7 +32,8 @@ def page_controls(st, rows, metadata):
     return metadata
 
 
-def render_preview(st, draft, valid, *, provisional=False, beginner=False):
+def render_preview(st, draft, valid, *, provisional=False, beginner=False, markup_entered=True):
+    from character_guide import enabled, phase, action_button, jump
     from workflow_steps_ui import render_step_heading
     render_step_heading(st, 4)
     st.caption('お客様に渡す前に、名前・金額・内容を確認できます。' if beginner
@@ -42,6 +44,20 @@ def render_preview(st, draft, valid, *, provisional=False, beginner=False):
         st.info('重複の可能性がある品目を含む確認用です。仕上がりは先に見られます。提出用の確定前に、上の重複確認で採用する内容を決めてください。')
     before = st.session_state.get('_review_preview')
     already_ready = bool(before and before['fingerprint'] == draft['fingerprint'] and valid)
+    title = draft['payload']['表題']
+    missing_names = [label for key,label in [('宛名','お客様名'),('工事名称','工事名')] if not str(title.get(key,'')).strip()]
+    if enabled(st) and not already_ready:
+        total = draft['payload']['合計']['税込売価']
+        if provisional:
+            phase(st, '社内仮見積の金額を確認する', f'社内確認用の仮見積は税込{total:,}円です。原本の差額が未確定なので、提出用PDFは作れません。')
+        elif missing_names:
+            phase(st, '名前と上乗せ額を入力する', '上乗せ額と' + '・'.join(missing_names) + 'を入力しましょう。金額は「10万円乗せて」とも伝えられます。')
+        elif not valid:
+            phase(st, '金額を確認する', '確認が必要な項目が残っています。下の入力欄と検算を確認しましょう。')
+        elif not markup_entered:
+            phase(st, '上乗せ額を入力する', guide_text('markup') + ' 上乗せなしなら、0円のまま次に進めます。')
+        else:
+            phase(st, '最終金額を確認する', guide_text('preview', total=total))
     label = ('仮見積を見る（社内確認用）' if provisional else
              'この金額で次へ' if beginner else '完成イメージを見る')
     clicked = False
@@ -49,8 +65,14 @@ def render_preview(st, draft, valid, *, provisional=False, beginner=False):
         if not beginner:
             st.caption('今やること：下のボタンで、見積書の仕上がりを確認します。')
         preview_action = st.empty() if beginner else st
-        clicked = preview_action.button(label, key='review_preview', disabled=not valid, type='primary', width='stretch' if beginner else 'content')
+        if enabled(st) and missing_names:
+            jump(st, '名前と上乗せ額の入力欄へ', '#guide-price-inputs')
+        elif enabled(st):
+            clicked = action_button(st, label, key='review_preview', disabled=not valid, type='primary', width='stretch')
+        else:
+            clicked = preview_action.button(label, key='review_preview', disabled=not valid, type='primary', width='stretch' if beginner else 'content')
     if clicked:
+        st.session_state.pop('_guide_reply', None)
         st.session_state.pop('_review_preview', None)
         try:
             from pour_layout import describe
@@ -72,6 +94,9 @@ def render_preview(st, draft, valid, *, provisional=False, beginner=False):
     preview = st.session_state.get('_review_preview')
     ready = bool(preview and preview['fingerprint'] == draft['fingerprint'] and valid)
     if ready:
+        if provisional and enabled(st):
+            phase(st, '社内仮見積を確認する', '社内確認用の仮見積です。業者に確認するまでは、提出用PDFは作れません。')
+            jump(st, '原本と差額に戻る', '#cyca-step-2')
         pages = preview['pages']
         st.success(f"全{len(pages)}ページです。施工業者名はお客様向け帳票に載せません。")
         index = st.selectbox('見たいページを選ぶ', range(len(pages)),

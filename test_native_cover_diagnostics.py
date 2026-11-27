@@ -42,22 +42,22 @@ class NativeCoverDiagnostics(unittest.TestCase):
         self.assertEqual(selected[9]['部位'], '補修作業 B')
         self.assertEqual(source['aggregate_check_diagnostics'][0]['status'], 'matched')
 
-    def test_missing_role_or_incoherent_totals_keep_all_rows_with_reasons(self):
+    def test_ocr_conditions_are_separate_and_full_physical_original_can_prove_them(self):
         rows, summaries = fixture()
         for field, value, reason in (
-            ('__page_role', None, 'cover_classification_missing'),
-            ('改小計', None, 'cover_page_or_totals_unverified'),
-            ('消費税', 1, 'cover_page_or_totals_unverified'),
+            ('__page_number', None, 'ocr_page_missing'),
+            ('改小計', None, 'ocr_net_missing'),
+            ('消費税', 1, 'ocr_totals_incoherent'),
         ):
             with self.subTest(field=field):
                 ss = copy.deepcopy(summaries)
                 ss[0][field] = value
                 result = read_native_cover_groups(original_pdf(), NAME, rows, ss, explain=True)
-                self.assertEqual(result['proofs'], [])
+                self.assertEqual(len(result['proofs']), 1)
                 self.assertEqual(result['diagnostics'][0]['reason'], reason)
                 self.assertEqual(set(result['diagnostics'][0]), {'status', 'reason', 'page'})
                 output, _ = reconcile_native_cover_sections(rows, ss, NAME, original_pdf())
-                self.assertEqual(len(output), 17)
+                self.assertEqual(len(output), 15)
 
     def test_incomplete_or_same_money_different_work_is_not_approved(self):
         rows, summaries = fixture()

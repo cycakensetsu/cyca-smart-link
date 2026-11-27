@@ -9,6 +9,8 @@ def welfare(row):
 
 
 def adjustable(row):
+    if row.get('__amount_only_calculation'):
+        return False
     try:
         quantity, amount, rate = float(row['数量']), float(row['原価金額']), float(row['原価単価'])
         return (not fixed_price(row.get('単価固定', False))
@@ -102,6 +104,12 @@ def price_findings(source_rows, priced_rows):
     if not any(float(p['見積金額']) > float(s['原価金額']) for s, p in zip(source_rows, priced_rows)):
         return flags
     for source, priced in zip(source_rows, priced_rows):
+        if source.get('__amount_only_calculation') and welfare(source):
+            amount = Decimal(str(priced['見積金額']))
+            if amount != Decimal(str(source['原価金額'])) and amount % 1000:
+                flags.append(dict(row_id=source['行ID'], kind='welfare_basis',
+                    message=f"{source['品名']}が{amount:,.0f}円です。算定根拠を原本と見比べ、元の配分で進むか比較案を選んでください。"))
+            continue
         if not adjustable(source):
             continue
         rate = Decimal(str(priced['見積単価']))

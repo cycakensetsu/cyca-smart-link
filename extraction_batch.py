@@ -211,10 +211,13 @@ def reconcile_document_results(sources,records,summaries, *, original_reader=Non
     from source_sections import reconcile_sections,reconcile_printed_totals,reconcile_financial_pages
     from source_extraction import include_printed_discount
     from document_scopes import retain_scope_context,verify_scope_boundaries
+    # Never accept a proof marker supplied by an OCR response.
+    records=[{k:v for k,v in row.items() if k != '__native_amount_line'} for row in records]
     summaries=[reconcile_printed_totals(s) for s in summaries]
     for source in sources:
         name=source['name']
         source['aggregate_check_diagnostics'] = []
+        source['native_amount_line_proofs'] = []
         if original_reader is not None and name.lower().endswith('.pdf'):
             from source_sections import reconcile_native_cover_sections
             try:
@@ -224,8 +227,11 @@ def reconcile_document_results(sources,records,summaries, *, original_reader=Non
                 source['aggregate_check_diagnostics'] = [dict(status='unverified',
                     reason='original_verification_unavailable', page=None)]
                 # Retain all rows; do not expose exception text or document data.
+        source['native_amount_line_proofs'] = [row['__native_amount_line'] for row in records
+            if row.get('__source_name') == name and row.get('__native_amount_line')]
         records,summaries=reconcile_financial_pages(records,summaries,name)
-        records=reconcile_sections(records,summaries,name)
+        records=reconcile_sections(records,summaries,name,
+            allow_aggregate_removal=original_reader is None)
         records=include_printed_discount(records,summaries,name,source['pages'])
         summaries=verify_scope_boundaries(records,summaries,name)
         records=retain_scope_context(records,summaries,name)

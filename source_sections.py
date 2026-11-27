@@ -132,7 +132,7 @@ def reconcile_financial_pages(records,summaries,source_name):
     return output,summaries
 
 
-def reconcile_sections(records, summaries, source_name):
+def reconcile_sections(records, summaries, source_name, *, allow_aggregate_removal=True):
     output=[dict(r) for r in records]
     for row in output:
         amount=_integer(row.get('金額'))
@@ -222,7 +222,7 @@ def reconcile_sections(records, summaries, source_name):
             # A complete page with the same total alone cannot prove that a
             # cover row is its aggregate. Native section evidence is reconciled
             # separately; ambiguous broad classifications stay for review.
-            aggregate=(not shared and _integer(row.get('数量'))==1 and str(row.get('単位') or '')=='式'
+            aggregate=(allow_aggregate_removal and not shared and _integer(row.get('数量'))==1 and str(row.get('単位') or '')=='式'
                        and details and all(v is not None for v in values) and sum(values)==amount)
             if aggregate:
                 # The original cover summary is already retained in summaries.
@@ -290,8 +290,47 @@ def reconcile_native_cover_sections(records, summaries, source_name, data, *, di
                 row = output[index]
                 if not str(row.get('部位') or '').strip():
                     row['部位'] = section['label']
+                if not str(row.get('工事種別') or '').strip():
+                    row['工事種別'] = section['label']
+        for evidence in proof.get('amount_only_rows', []):
+            row = output[evidence['index']]
+            row['__native_amount_line'] = {k:v for k,v in evidence.items() if k != 'index'}
+            row['__summary_only'] = True
+    if proofs:
+        native_sha = proofs[0]['source_sha256']
+        summaries = [summary for summary in summaries if not (summary.get('__source_name') == source_name
+            and summary.get('原本合計根拠', {}).get('source_sha256') == native_sha)]
+        # Original-page values are separate evidence, never a repair of OCR.
+        # Preserve the supplied reading under its own key and do not let its
+        # uncertain money override a completely proved physical document.
+        financial = ('小計','改小計','税抜合計','消費税','工事費計','税込合計','端数調整')
+        from estimate_pipeline import SUMMARY_ITEM_KEYS
+        from source_subtotal_checks import covered_by_verified_work_subtotal
+        original_subtotals = [check for proof in proofs for check in proof['checks']]
         for summary in summaries:
-            if summary.get('__source_name') == source_name and summary.get('__page_number') == proof['cover_page']:
-                summary['表紙集計照合'] = proof['groups']
-                summary['__subtotal_checks'] = [*summary.get('__subtotal_checks', []), *proof['checks']]
+            if summary.get('__source_name') != source_name:
+                continue
+            if '__ocr_summary_original' not in summary:
+                summary['__ocr_summary_original'] = dict(summary)
+            for key in (*financial, *SUMMARY_ITEM_KEYS):
+                summary.pop(key, None)
+            summary.pop('__page_role', None)
+            if isinstance(summary.get('__subtotal_checks'), list):
+                summary['__subtotal_checks'] = [
+                    check for check in summary['__subtotal_checks']
+                    if not covered_by_verified_work_subtotal(check, original_subtotals)
+                ]
+        native_summaries = []
+        for proof in proofs:
+            totals = proof['original_totals']
+            native_summaries.append(dict(__source_name=source_name,
+                __page_number=proof['cover_page'], __page_role='cover_summary_page',
+                改小計=totals['net'], 消費税=totals['tax'], 工事費計=totals['gross'],
+                工事項目=[dict(工事項目=row['name'],金額=row['amount']) for row in proof['original_ledger']],
+                表紙集計照合=proof['groups'], __subtotal_checks=proof['checks'],
+                原本合計根拠=dict(page=proof['cover_page'],source_sha256=proof['source_sha256'],
+                    net=totals['net'],tax=totals['tax'],gross=totals['gross'],
+                    evidence=[totals[k+'_evidence'] for k in ('net','tax','gross')]),
+                OCR要約の照合=proof['ocr_checks']))
+        summaries = native_summaries + summaries
     return [row for index, row in enumerate(output) if index not in removed], summaries

@@ -28,7 +28,8 @@ class BeginnerIntakeTests(unittest.TestCase):
                 widget = at.get('file_uploader')[0]
                 self.assertEqual(widget.proto.label,'見積書のPDF・写真を選ぶ')
                 self.assertTrue(widget.proto.multiple_files)
-                self.assertTrue(any('まず、業者から届いた見積書を選んでください' in m.value for m in at.markdown))
+                self.assertEqual(at.session_state['_guide_line'], 'まず、見積書を選んでください。')
+                self.assertFalse(any('まず、業者から届いた見積書を選んでください' in m.value for m in at.markdown))
                 self.assertFalse(any(e.label == '詳しい利益設定・従来の出力形式' for e in at.sidebar.expander))
                 self.assertIn('新しい見積を作る', [b.label for b in at.button])
                 self.assertNotIn('前回の続きから再開', [b.label for b in at.button])
@@ -44,6 +45,7 @@ class BeginnerIntakeTests(unittest.TestCase):
                 at = active.run(timeout=30)
                 at.checkbox(key='expert_review_settings').check().run(timeout=30)
                 self.assertFalse(at.session_state['_review_beginner_guided'])
+                self.assertTrue(any('まず、業者から届いた見積書を選んでください' in m.value for m in at.markdown))
                 self.assertEqual(at.get('file_uploader')[0].proto.id,widget.proto.id)
                 self.assertTrue(at.session_state['logged_in'])
                 at.checkbox(key='expert_review_settings').uncheck().run(timeout=30)
