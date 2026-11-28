@@ -148,7 +148,13 @@ def metadata(band):
                 or re.fullmatch(r'試験専用QA-\d+\d+/\d+', band['text']))
 
 
-def prove(data, source_name, records, summaries, *, explain=False):
+def amount_only_supported(name, amount):
+    return (type(amount) is int
+            and (amount > 0 and compact(name) in ('諸経費', '法定福利費')
+                 or amount < 0 and compact(name) == '端数調整'))
+
+
+def prove(data, source_name, records, summaries, *, explain=False, recover_cover_amounts=False):
     import fitz
     proofs, diagnostics = [], []
     def note(reason, page=None, status='unverified'):
@@ -183,6 +189,8 @@ def prove(data, source_name, records, summaries, *, explain=False):
         note('physical_document_scope_unverified')
         return dict(proofs=[], diagnostics=diagnostics) if explain else []
     accounted = set()
+    source_hash = hashlib.sha256(data).hexdigest()
+    vendors = {str(row.get('見積元') or '').strip() for _, row in own} - {'', '不明', 'unknown'}
     for page, totals in covers:
         ledger = [(i, row) for i, row in own if integer(row['__page_number']) == page]
         expected = Counter((compact(row.get('品名'))+compact(row.get('仕様')), integer(row['金額']))
@@ -218,16 +226,19 @@ def prove(data, source_name, records, summaries, *, explain=False):
         def financial(name):
             return bool(re.search('諸経費|運搬|福利|処分|養生|値引|調整|荷揚', name))
         actual_counter = Counter(actual)
-        if (not valid or not ledger or len(expected) != len(ledger)
+        missing = [pair for pair in actual if financial(pair[0]) and not expected[pair]]
+        can_recover = (recover_cover_amounts and len(covers) == 1 and bool(missing) and len(vendors) == 1
+                       and all(pair in amount_only and amount_only_supported(*pair) for pair in missing)
+                       and all(sum(other[0] == pair[0] for other in actual) == 1 for pair in missing))
+        if (not valid or (not ledger and not can_recover) or len(expected) != len(ledger)
                 or any(count != 1 for count in actual_counter.values())
                 or any(actual_counter[pair] != count for pair, count in expected.items())
-                or any(expected[pair] != 1 for pair in actual if financial(pair[0]))
+                or (missing and not can_recover)
                 or sum(amount for _, amount in actual) != totals['net']):
             note('physical_cover_ledger_incomplete', page)
             continue
         # A correct reading (or its cache) may already omit the two aggregates.
-        # Missing fees are never created. Absent trade ledger entries participate
-        # only in physical proof and are never added to output records.
+        # Absent trade ledger entries only participate in the physical proof.
         trades = []
         for pair in actual:
             if financial(pair[0]):
@@ -290,19 +301,31 @@ def prove(data, source_name, records, summaries, *, explain=False):
         fees = []
         for index, row in ledger:
             pair = (compact(row.get('品名'))+compact(row.get('仕様')), integer(row['金額']))
-            if (pair in amount_only and re.fullmatch('諸経費|法定福利費', compact(row.get('品名')))
-                    and all(row.get(k) in (None, '') for k in ('数量', '単位', '単価'))):
+            blank_amount_fields = all(row.get(k) in (None, '') for k in ('数量', '単位', '単価'))
+            accounting_adjustment = (pair[0] == '端数調整' and integer(row.get('数量')) == 1
+                                     and compact(row.get('単位')) == '式'
+                                     and (row.get('単価') in (None, '') or integer(row.get('単価')) == pair[1]))
+            if (pair in amount_only and amount_only_supported(row.get('品名'), pair[1])
+                    and (blank_amount_fields or accounting_adjustment)):
                 fees.append(dict(index=index, kind='printed_amount_only_fee', page=page,
                     name=row['品名'], amount=integer(row['金額']), evidence=amount_only[pair],
-                    source_sha256=hashlib.sha256(data).hexdigest()))
+                    source_sha256=source_hash))
+        recovered = [
+            dict(品名=physical_names[pair], 金額=pair[1], 見積元=next(iter(vendors)), 工事種別='諸経費',
+                 __source_name=source_name, __page_number=page, 抽出元テキスト範囲=amount_only[pair],
+                 __summary_only=True, __native_amount_line=dict(
+                     kind='printed_amount_only_fee', page=page, name=physical_names[pair], amount=pair[1],
+                     evidence=amount_only[pair], source_sha256=source_hash, recovered_from_original=True))
+            for pair in missing
+        ]
         accounted.update(i for i, _ in ledger)
         accounted.update(used)
         note('matched_physical_original', page, 'matched')
         proofs.append(dict(cover_page=page, removed=[r for i, r in trades if i is not None],
             removed_indices=[i for i, _ in trades if i is not None], checks=checks, original_totals=totals,
-            amount_only_rows=fees, ocr_checks=ocr_checks,
+            amount_only_rows=fees, recovered_rows=recovered, ocr_checks=ocr_checks,
             original_ledger=[dict(name=physical_names[pair], amount=pair[1]) for pair in actual],
-            source_sha256=hashlib.sha256(data).hexdigest(),
+            source_sha256=source_hash,
             sections=[dict(label=labels[label][1]['品名'], rows=[r for _, r in group],
                            row_indices=[i for i, _ in group]) for label, group in groups.items()],
             groups=[dict(name=row['品名'], amount=integer(row['金額']), cover_page=page,

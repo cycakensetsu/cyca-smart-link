@@ -217,7 +217,10 @@ def _source_exception_card(st, rows, source):
     with st.container(border=True):
         if mismatch:
             st.markdown(f'**先に品目を確認してください。品目の合計 {actual:,.0f}円 ／ 原本 {net:,}円 ／ 差 {abs(actual-net):,.0f}円。**')
-            st.write('表紙の集計を明細にも数えていないか、原本のページを見比べてください。本物の工事・諸経費は残します。')
+            if actual < net:
+                st.write('表紙の諸経費・法定福利費・端数調整や、品目が抜けていないか原本で確認してください。')
+            else:
+                st.write('表紙の集計を明細にも数えていないか、原本のページを見比べてください。本物の工事・諸経費は残します。')
             notices = {
                 'record_page_unverified': '品目の原本ページ',
                 'record_amount_unverified': '品目の金額',
@@ -441,6 +444,9 @@ def render_source(st, source, store, index, detail_rows=None):
             st.caption('合計は原本に印字された税抜・消費税・税込を、物理ページごとに照合しています。')
         if source.get('native_amount_line_proofs'):
             st.caption('金額だけの費用行は、原本に数量・単価の記載がないことを確認しています。値は補いません。')
+            restored = [proof['name'] for proof in source['native_amount_line_proofs'] if proof.get('recovered_from_original')]
+            if restored:
+                st.info('読み取りから抜けていた「' + '」「'.join(restored) + '」を原本の表紙から追加しました。原本と見比べてください。')
         _source_exception_card(st, rows, source)
         evidence_slot = st.container()
         compare = 'source_compare_' + sid

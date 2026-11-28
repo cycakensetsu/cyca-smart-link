@@ -97,6 +97,33 @@ class EstimateSessionTests(unittest.TestCase):
             self.assertNotIn('_review_original_rows', reloaded.session_state)
 
 
+    def test_guide_completion_only_offers_amount_again_after_explicit_edit(self):
+        guided = SAMPLE.replace('render_entry(st)', """render_entry(st)
+from character_guide import begin
+st.session_state['_review_beginner_guided'] = True
+begin(st)""")
+        at = AppTest.from_string(guided, default_timeout=20).run()
+        at.button(key='mock_intake').click().run()
+        sid = at.session_state['_review_sources'][0]['id']
+        next(t for t in at.text_input if t.key.startswith('review_row_evidence_')).set_value('架空原本の品目と仕様を確認').run()
+        at.number_input(key='review_net_'+sid).set_value(160000).run()
+        at.checkbox(key='review_source_ok_'+sid).check().run()
+        at.text_input(key='review_customer').set_value('架空のお客様 御中').run()
+        amount_label = '上乗せする金額（円）'
+        next(n for n in at.number_input if n.label == amount_label).set_value(10000).run()
+        at.button(key='review_preview').click().run()
+        next(b for b in at.button if b.key.startswith('review_beginner_approve_')).click().run()
+        self.assertFalse(at.exception)
+        self.assertEqual([b.proto.label for b in at.get('download_button')], ['PDFを保存'])
+        self.assertFalse(any(n.label == amount_label for n in at.number_input))
+        at.run()
+        self.assertEqual([b.proto.label for b in at.get('download_button')], ['PDFを保存'])
+        at.button(key='review_edit_completed_amount').click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.get('download_button'))
+        self.assertEqual(next(n.value for n in at.number_input if n.label == amount_label), 10000)
+        self.assertNotIn('_review_approval', at.session_state)
+
     def test_historical_invoice_query_only_after_explicit_separate_route(self):
         app = """
 import streamlit as st

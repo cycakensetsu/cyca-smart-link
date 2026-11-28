@@ -222,7 +222,7 @@ def reconcile_document_results(sources,records,summaries, *, original_reader=Non
             from source_sections import reconcile_native_cover_sections
             try:
                 records,summaries=reconcile_native_cover_sections(records,summaries,name,original_reader(source),
-                    diagnostics=source['aggregate_check_diagnostics'])
+                    diagnostics=source['aggregate_check_diagnostics'], recover_cover_amounts=True)
             except (ValueError, RuntimeError, OSError, AttributeError):
                 source['aggregate_check_diagnostics'] = [dict(status='unverified',
                     reason='original_verification_unavailable', page=None)]

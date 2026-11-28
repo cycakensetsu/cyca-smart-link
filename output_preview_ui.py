@@ -110,8 +110,8 @@ def render_preview(st, draft, valid, *, provisional=False, beginner=False, marku
             with st.expander('このページの品目を確認する'):
                 for row in details:
                     st.write(f"No.{row['no']} {row['name']}")
-        st.info('直したいときは、上に戻って入力を変えてください。' if beginner
-                else '直したい場合は、上の「ページの区切りを変える」か音声相談を使い、完成イメージをもう一度確認してください。')
+        if not beginner:
+            st.info('直したい場合は、上の「ページの区切りを変える」か音声相談を使い、完成イメージをもう一度確認してください。')
         if not provisional and not beginner:
             st.write('このページ分けでPDFを作成してよいですか？')
             st.caption('よければ、下の「内容とページ分けは、これでOKです」にチェックし、「この内容で見積書を作成」を押してください。')

@@ -277,7 +277,7 @@ def prepare_profit_choices(state, context):
 
 
 def _render_review_plan(st,api_key,original,rows,sources):
-    from character_guide import enabled as guide_enabled, phase as guide_phase, action_button, action_area, amount_area
+    from character_guide import enabled as guide_enabled, phase as guide_phase, action_button, action_area, amount_area, hide_amount
     from guide_theme import line as guide_text
     from conversation_ui import working_context, render_conversation
     from workflow_steps_ui import render_step_heading
@@ -338,6 +338,11 @@ def _render_review_plan(st,api_key,original,rows,sources):
     if simple_profit:
         amount_key='review_target_'+digest(['全体','上乗せ額','全体'])
         if beginner:
+            saved_markup = st.session_state.get('_review_completed_markup')
+            if saved_markup is not None and amount_key not in st.session_state:
+                st.session_state[amount_key] = saved_markup
+            if not st.session_state.get('_review_result'):
+                st.session_state.pop('_review_completed_markup', None)
             with (amount_area(st) if guide_enabled(st) else amount_slot.container()):
                 value = st.number_input('上乗せする金額（円）', value='min', min_value=0.0,
                     step=10000.0, key=amount_key)
@@ -483,7 +488,13 @@ def _render_review_plan(st,api_key,original,rows,sources):
     if approval and result and approval["fingerprint"] == draft["fingerprint"] and valid and agree and preview_ready:
         st.session_state['_review_export_ready'] = True
         st.session_state['_review_workflow_step'] = 5
-        st.success("PDFができました。下のボタンでパソコンに保存してください。" if beginner or live
+        if beginner and simple_profit:
+            st.session_state['_review_completed_markup'] = value
+            if guide_enabled(st):
+                hide_amount(st)
+            else:
+                amount_slot.empty()
+        st.success("PDFができました。「PDFを保存」を押してください。" if beginner or live
                    else "見積書ができました。まずPDFを保存してください。")
         if not beginner and not live:
             st.caption('印刷・お客様への提出にはPDFを使います。Numbers用ファイルも、必要な場合だけ保存できます。')
@@ -497,6 +508,10 @@ def _render_review_plan(st,api_key,original,rows,sources):
         else:
             st.download_button("PDFを保存", result.pdf_data, type='primary', file_name=filename,
                                key="review_pdf", on_click=download_cue)
+        if beginner and simple_profit and st.button('金額を直す', key='review_edit_completed_amount'):
+            for key in ('_review_preview', '_review_result', '_review_approval', '_guide_reply'):
+                st.session_state.pop(key, None)
+            st.rerun()
         with st.expander('印刷のしかた'):
             st.write('保存したPDFを開き、「ファイル」→「プリント」を選びます。用紙はA4・横向きです。ページ数を確認してから印刷してください。')
         if live:

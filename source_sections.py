@@ -145,6 +145,7 @@ def reconcile_sections(records, summaries, source_name, *, allow_aggregate_remov
         if (row.get('__source_name')==source_name and amount is not None and amount<0
                 and (_integer(row.get('__page_number')) or 0)>0
                 and re.search('値引|端数調整|出精',str(row.get('品名') or ''))
+                and '__native_amount_line' not in row
                 and row.get('数量') in (None,'') and row.get('単位') in (None,'')
                 and row.get('単価') in (None,'') and _printed_discount(row,amount)):
             row.update(数量=1,単位='式',単価=amount,
@@ -268,23 +269,26 @@ def reconcile_sections(records, summaries, source_name, *, allow_aggregate_remov
     return output
 
 
-def reconcile_native_cover_sections(records, summaries, source_name, data, *, diagnostics=None):
+def reconcile_native_cover_sections(records, summaries, source_name, data, *, diagnostics=None, recover_cover_amounts=False):
     """Remove only native-proved aggregates; retain every actual fee/detail."""
     from source_table import read_native_cover_groups
     if diagnostics is None:
-        proofs = read_native_cover_groups(data, source_name, records, summaries)
+        proofs = read_native_cover_groups(data, source_name, records, summaries, recover_cover_amounts=recover_cover_amounts)
     else:
-        result = read_native_cover_groups(data, source_name, records, summaries, explain=True)
+        result = read_native_cover_groups(data, source_name, records, summaries, explain=True,
+                                          recover_cover_amounts=recover_cover_amounts)
         proofs = result['proofs']
         diagnostics.extend(result['diagnostics'])
     output = [dict(r) for r in records]
     removed = set()
+    recovered = []
     summaries = [dict(s) for s in summaries]
     for proof in proofs:
         # Worker results cross a pickle boundary. Whole-dict equality is not
         # row identity: an unrelated NaN field compares unequal after transfer.
         # Positions refer to this exact input and do not weaken physical proof.
         removed.update(proof['removed_indices'])
+        recovered.extend(proof['recovered_rows'])
         for section in proof['sections']:
             for index in section['row_indices']:
                 row = output[index]
@@ -294,6 +298,9 @@ def reconcile_native_cover_sections(records, summaries, source_name, data, *, di
                     row['工事種別'] = section['label']
         for evidence in proof.get('amount_only_rows', []):
             row = output[evidence['index']]
+            row.update(数量=None, 単位=None, 単価=None)
+            if str(row.get('工事種別') or '').strip() in ('', '未分類'):
+                row['工事種別'] = '諸経費'
             row['__native_amount_line'] = {k:v for k,v in evidence.items() if k != 'index'}
             row['__summary_only'] = True
     if proofs:
@@ -333,4 +340,4 @@ def reconcile_native_cover_sections(records, summaries, source_name, data, *, di
                     evidence=[totals[k+'_evidence'] for k in ('net','tax','gross')]),
                 OCR要約の照合=proof['ocr_checks']))
         summaries = native_summaries + summaries
-    return [row for index, row in enumerate(output) if index not in removed], summaries
+    return [row for index, row in enumerate(output) if index not in removed] + recovered, summaries

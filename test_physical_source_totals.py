@@ -55,6 +55,29 @@ class PhysicalOriginalTotals(unittest.TestCase):
         self.assertFalse(prove(doc.tobytes(),NAME,rows,ss))
         self.assertFalse(prove(data,NAME,[r for r in rows if r['品名']!='諸経費'],ss))
 
+    def test_text_backed_cover_recovers_only_proved_amounts_after_ocr_omission(self):
+        rows, summaries = fixture()
+        data = original_pdf()
+        only_detail = [row for row in rows if row['__page_number'] == 2]
+        source = dict(name=NAME, pages=2, id=hashlib.sha256(data).hexdigest())
+        for attempt in (only_detail, only_detail + [rows[2]], only_detail + [rows[0], rows[1]]):
+            with self.subTest(row_count=len(attempt)):
+                records, result = reconcile_document_results([source], attempt, summaries,
+                                                             original_reader=lambda _:data)
+                self.assertEqual((len(records), sum(row['金額'] for row in records)), (15, 545000))
+                recovered = {row['品名']: row for row in records if row.get('__native_amount_line')}
+                for name, amount in (('法定福利費', 20000), ('端数調整', -5000)):
+                    self.assertEqual(recovered[name]['金額'], amount)
+                    self.assertIsNone(recovered[name].get('数量'))
+                    self.assertTrue(recovered[name]['__summary_only'])
+                self.assertEqual(len([s for s in result if s.get('原本合計根拠')]), 1)
+
+        for attempt, pdf in ((only_detail[:-1], data),
+                             (only_detail + [dict(rows[2], 金額=30001)], data),
+                             (only_detail, original_pdf(tail_fee=True))):
+            records, _ = reconcile_document_results([source], attempt, summaries, original_reader=lambda _:pdf)
+            self.assertFalse(any(row.get('__native_amount_line') for row in records))
+
     def test_scan_mixed_or_missing_explicit_original_total_stops(self):
         rows,ss=fixture();data=original_pdf()
         for page_no in (0,1):
@@ -76,11 +99,23 @@ class PhysicalOriginalTotals(unittest.TestCase):
         for _ in range(3):
             rows,ss=reconcile_document_results([source],rows,ss,original_reader=lambda _:data)
             self.assertEqual((len(rows),sum(r['金額'] for r in rows)),(15,545000))
-            self.assertEqual(len(source['native_amount_line_proofs']),2)
+            self.assertEqual(len(source['native_amount_line_proofs']),3)
             self.assertEqual(len([s for s in ss if s.get('原本合計根拠')]),1)
             self.assertTrue(all(rows[i]['数量'] is None for i in (0,1)))
             self.assertEqual(rows[2]['金額'],-5000)
             self.assertEqual(len([r for r in rows if r['金額']==20000]),4)
+
+    def test_cover_adjustment_ai_accounting_fields_use_proved_printed_amount_only(self):
+        rows, summaries = fixture()
+        original = original_pdf()
+        rows[4]['工事種別'] = '未分類'
+        source = dict(name=NAME, pages=2, id=hashlib.sha256(original).hexdigest())
+        output, _ = reconcile_document_results([source], rows, summaries, original_reader=lambda _:original)
+        adjustment = next(row for row in output if row['品名'] == '端数調整')
+        self.assertEqual((adjustment['数量'], adjustment['単位'], adjustment['単価']), (None, None, None))
+        self.assertEqual((adjustment['金額'], adjustment['工事種別']), (-5000, '諸経費'))
+        self.assertTrue(adjustment['__summary_only'])
+        self.assertEqual(adjustment['__native_amount_line']['evidence'], '端数調整-5,000')
 
     def test_amount_only_requires_registered_original_bound_unchanged_fee(self):
         data=original_pdf(); sid=hashlib.sha256(data).hexdigest()

@@ -272,6 +272,11 @@ def amount_area(st):
     return _LOCAL.slots['amount'].container() if enabled(st) else nullcontext()
 
 
+def hide_amount(st):
+    if enabled(st):
+        _LOCAL.slots['amount'].empty()
+
+
 def action_area(st):
     return _LOCAL.slots['action'].container() if enabled(st) else nullcontext()
 

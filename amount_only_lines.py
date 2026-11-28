@@ -5,7 +5,7 @@ basis only; it is never presented as a printed quantity or unit price.
 """
 import copy
 import re
-from native_cover_evidence import compact, integer
+from native_cover_evidence import amount_only_supported, compact, integer
 
 PROOF_KEY = '原本金額行の根拠'
 
@@ -16,10 +16,9 @@ def matches(row, proof, source):
         and row.get('原本ID') == source.get('id')
         and re.fullmatch(r'[a-f0-9]{64}', str(source.get('id', ''))) is not None
         and compact(row.get('品名')) == compact(proof.get('name'))
-        and re.fullmatch('諸経費|法定福利費', compact(row.get('品名'))) is not None
         and integer(row.get('ページ')) == proof.get('page')
         and integer(row.get('原価金額')) == proof.get('amount')
-        and proof.get('amount', 0) > 0
+        and amount_only_supported(row.get('品名'), proof.get('amount'))
         and all(row.get(key) in (None, '') for key in ('数量', '単位', '原価単価'))
         and compact(proof.get('evidence')).replace(',', '')
             == compact(proof.get('name'))+str(proof.get('amount')))

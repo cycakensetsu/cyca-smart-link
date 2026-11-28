@@ -306,7 +306,7 @@ def reconcile_native_pdf(path, records, summaries):
 
 
 @isolated_pdf
-def read_native_cover_groups(data, source_name, records, summaries, *, explain=False):
+def read_native_cover_groups(data, source_name, records, summaries, *, explain=False, recover_cover_amounts=False):
     """Prove every physical ledger/detail row; OCR totals are separate evidence."""
     from native_cover_evidence import prove
-    return prove(data, source_name, records, summaries, explain=explain)
+    return prove(data, source_name, records, summaries, explain=explain, recover_cover_amounts=recover_cover_amounts)
