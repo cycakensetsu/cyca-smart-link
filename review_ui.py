@@ -344,8 +344,9 @@ def _render_review_plan(st,api_key,original,rows,sources):
             if not st.session_state.get('_review_result'):
                 st.session_state.pop('_review_completed_markup', None)
             with (amount_area(st) if guide_enabled(st) else amount_slot.container()):
-                value = st.number_input('上乗せする金額（円）', value='min', min_value=0.0,
-                    step=10000.0, key=amount_key)
+                value = st.number_input('上乗せする金額（円）',
+                    value=saved_markup if saved_markup is not None else 'min',
+                    min_value=0.0, step=10000.0, key=amount_key)
                 st.caption('そのままの金額で作るときは、0円です。')
         else:
             value = st.number_input('上乗せする利益（円）', value='min', min_value=0.0, step=10000.0,

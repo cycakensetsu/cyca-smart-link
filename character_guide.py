@@ -109,7 +109,8 @@ def apply_markup(state):
     state['review_target_' + digest(['全体', '上乗せ額', '全体'])] = float(proposal['amount'])
     from pricing_options_ui import set_choice
     set_choice(state, None)
-    for key in ('_review_preview', '_review_result', '_review_approval', '_review_proposal', '_review_assistant_apply'):
+    for key in ('_review_preview', '_review_result', '_review_approval', '_review_proposal',
+                '_review_assistant_apply', '_review_completed_markup'):
         state.pop(key, None)
     for key in list(state):
         if key.startswith('review_cap_override_'):

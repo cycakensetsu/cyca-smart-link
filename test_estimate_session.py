@@ -123,6 +123,8 @@ begin(st)""")
         self.assertFalse(at.get('download_button'))
         self.assertEqual(next(n.value for n in at.number_input if n.label == amount_label), 10000)
         self.assertNotIn('_review_approval', at.session_state)
+        next(n for n in at.number_input if n.label == amount_label).set_value(20000).run()
+        self.assertEqual(next(n.value for n in at.number_input if n.label == amount_label), 20000)
 
     def test_historical_invoice_query_only_after_explicit_separate_route(self):
         app = """
