@@ -16,6 +16,7 @@ _RESET_KEYS = {
     '_reading_status', '_effects_events', '_effects_seen',
 }
 _RESET_PREFIXES = (
+    '_guide_', 'guide_',
     '_review_', 'review_', '_work_', '_browser_backup', '_extracted_', '_legacy_',
     'cat_profit_', 'estimate_upload_',
 )
@@ -64,6 +65,9 @@ def clear_work(state):
     state['_upload_signature'] = ()
     state['output_customer'] = ''
     state['output_project'] = ''
+    # Explicit empty updates also clear a browser form whose widget identity
+    # survives the transition; deleting the key alone can retain its old text.
+    state['guide_words'] = ''
 
 
 def estimate_originals(state):
@@ -77,7 +81,7 @@ def estimate_originals(state):
     return store
 
 
-def render_entry(st):
+def render_entry(st, *, show_new_when_empty=True):
     state = st.session_state
     if not is_session_estimate(state):
         state[_FLAG] = True
@@ -101,6 +105,8 @@ def render_entry(st):
         else:
             state['_live_estimate_tip'] = True
 
+    if not active and not show_new_when_empty:
+        return
     with st.container(key='estimate_entry_choices'):
         st.html('<style>.st-key-estimate_entry_choices [data-testid="stButton"] button{min-height:48px;font-weight:700}</style>')
         st.button('新しい見積を作る', key='session_estimate_new', type='secondary' if active else 'primary',

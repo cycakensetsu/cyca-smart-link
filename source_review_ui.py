@@ -91,7 +91,8 @@ def _large_preview(st, source, store):
     """An explicit enlarging action, without leaving the verification form."""
     @st.dialog('元の見積書を大きく確認', width='large')
     def show():
-        st.caption(source['name'])
+        if not st.session_state.get('_guide_enabled'):
+            st.caption(source['name'])
         page = st.session_state.get('review_source_page_' + source['id'], 1)
         preview(st, source, store, default_page=page, large=True)
     show()
@@ -141,10 +142,14 @@ def _items_html(rows):
         spec = escape(' ｜ '.join(v for v in (context, str(row.get('仕様') or '')) if v))
         original_note = str(row.get('備考') or '').strip()
         note_html = f'<small>原本の注記：{escape(original_note)}</small>' if original_note else ''
-        quantity = escape(_number(row.get('数量')) + ' ' + str(row.get('単位') or ''))
+        amount_only = bool(row.get('原本金額行の根拠'))
+        if amount_only and row.get('原本照合の表示補足'):
+            note_html += '<small>' + escape(str(row['原本照合の表示補足'])) + '</small>'
+        quantity = '記載なし' if amount_only else escape(_number(row.get('数量')) + ' ' + str(row.get('単位') or ''))
+        price = '記載なし' if amount_only else escape(_number(row.get('原価単価'))) + '円'
         table.append(f'<tr><td class="item-name"><b>{number}. {name}</b><small>{spec}</small>{note_html}</td>'
                      f'<td data-label="数量">{quantity}</td>'
-                     f'<td data-label="単価">{escape(_number(row.get("原価単価")))}円</td>'
+                     f'<td data-label="単価">{price}</td>'
                      f'<td data-label="金額">{escape(_number(row.get("原価金額")))}円</td></tr>')
     return ('<style>.cyca-source-list{container-type:inline-size}'
             '.cyca-source-items{width:100%;border-collapse:collapse;font-size:16px;table-layout:fixed}'
@@ -212,8 +217,21 @@ def _source_exception_card(st, rows, source):
     with st.container(border=True):
         if mismatch:
             st.markdown(f'**先に品目を確認してください。品目の合計 {actual:,.0f}円 ／ 原本 {net:,}円 ／ 差 {abs(actual-net):,.0f}円。**')
-            st.write('表紙の集計を明細にも数えていないか、原本のページを見比べてください。本物の工事・諸経費は残します。')
+            if actual < net:
+                st.write('表紙の諸経費・法定福利費・端数調整や、品目が抜けていないか原本で確認してください。')
+            else:
+                st.write('表紙の集計を明細にも数えていないか、原本のページを見比べてください。本物の工事・諸経費は残します。')
             notices = {
+                'record_page_unverified': '品目の原本ページ',
+                'record_amount_unverified': '品目の金額',
+                'physical_cover_totals_unverified': '原本に明記された税抜・消費税・税込の合計',
+                'physical_cover_ledger_incomplete': '表紙に印字された全ての金額行',
+                'physical_document_scope_unverified': '原本全ページと品目の対応',
+                **{'ocr_'+field+'_'+state: label for field,label in
+                   (('page','読み取り結果の表紙ページ'),('net','読み取り結果の税抜合計'),
+                    ('tax','読み取り結果の消費税'),('gross','読み取り結果の税込合計'))
+                   for state in ('missing','invalid','conflict')},
+                'ocr_totals_incoherent': '読み取り結果の税抜・消費税・税込の計算',
                 'cover_classification_missing': '表紙の区分',
                 'cover_page_or_totals_unverified': '表紙のページと税抜・消費税・税込の対応',
                 'cover_page_ambiguous': '表紙と集計のページ対応',
@@ -400,12 +418,13 @@ def render_source(st, source, store, index, detail_rows=None):
     originals = st.session_state.get('_review_original_rows', detail_rows or [])
     reference_candidate = (detail_rows is not None and reference_material_allowed(originals, source)
                            and reference_material_allowed(detail_rows, source))
-    heading = (f"{index}. {title or source['name']}" if reference_candidate else
+    heading = (f"{index}. {title or ('参考資料' if st.session_state.get('_guide_enabled') else source['name'])}" if reference_candidate else
                f"{index}. {vendor} ｜ {title or '工事名なし（無題）'}")
     st.html(f'<div id="cyca-source-{sid}" style="scroll-margin-top:5rem"></div>')
     # Do not auto-collapse a confirmed source: that used to move the page.
     with st.expander(heading, expanded=True):
-        st.caption('元ファイル：' + source['name'])
+        if not st.session_state.get('_guide_enabled'):
+            st.caption('元ファイル：' + source['name'])
         if source.get('duplicate_count', 1) > 1:
             st.info(f"同じ原本が{source['duplicate_count']}回選ばれています。内容は1件として表示しています。")
         rows = [r for r in (detail_rows or []) if r.get('原本ID') == sid]
@@ -421,6 +440,13 @@ def render_source(st, source, store, index, detail_rows=None):
         # responsive columns stack vertically on ordinary laptop widths.
         for item in source.get('aggregate_reconciliations', []):
             st.info(f"表紙の「{item['name']}」{item['amount']:,}円は、明細の区分・全行・小計と照合しました。二重には数えません。")
+        if source.get('native_original_totals'):
+            st.caption('合計は原本に印字された税抜・消費税・税込を、物理ページごとに照合しています。')
+        if source.get('native_amount_line_proofs'):
+            st.caption('金額だけの費用行は、原本に数量・単価の記載がないことを確認しています。値は補いません。')
+            restored = [proof['name'] for proof in source['native_amount_line_proofs'] if proof.get('recovered_from_original')]
+            if restored:
+                st.info('読み取りから抜けていた「' + '」「'.join(restored) + '」を原本の表紙から追加しました。原本と見比べてください。')
         _source_exception_card(st, rows, source)
         evidence_slot = st.container()
         compare = 'source_compare_' + sid
@@ -449,6 +475,7 @@ def render_source(st, source, store, index, detail_rows=None):
 
 def _render_source_details(st, source, reading, rows, detail_rows, *, evidence_slot=None):
     sid = source['id']
+    from amount_only_lines import verified as amount_only_verified
     # A file with extracted priced rows cannot silently become a reference
     # attachment through old UI state or a restored source dictionary.
     source.update(reference_only=False, reference_confirmed=False)
@@ -458,7 +485,7 @@ def _render_source_details(st, source, reading, rows, detail_rows, *, evidence_s
         evidence_slot = st.container()
     if rows:
         from item_correction_ui import render_item_correction
-        if any(any(r.get(k) in (None, '') for k in ('数量', '単位', '原価単価', '原価金額')) for r in rows if r.get('採用', True)):
+        if any(any(r.get(k) in (None, '') for k in ('数量', '単位', '原価単価', '原価金額')) for r in rows if r.get('採用', True) and not amount_only_verified(r, source)):
             render_item_correction(st, rows, sid, expanded=True)
             st.session_state['_review_quick_correction_' + sid] = True
         else:
@@ -529,7 +556,10 @@ def _render_source_details(st, source, reading, rows, detail_rows, *, evidence_s
             if not row.get('採用', True):
                 continue
             fields=[]
+            amount_line = amount_only_verified(row, source)
             for field,label in [('数量','数量'),('原価単価','単価'),('原価金額','金額')]:
+                if amount_line and field != '原価金額':
+                    continue
                 try:
                     if row.get(field) in ('',None) or not math.isfinite(float(row[field])): fields.append(label)
                 except (ValueError,TypeError): fields.append(label)

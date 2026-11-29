@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80" role="img" aria-labelledby="title" data-mood="idle">
+<title id="title">タイミク：斜め前から近づく桜色の真鯛（オリジナル試作）</title>
+<style>
+  .face { display: none; }
+  svg[data-mood="idle"] .idle, svg[data-mood="clicked"] .clicked,
+  svg[data-mood="reading"] .reading, svg[data-mood="complete"] .complete { display: inline; }
+</style>
+<defs><linearGradient id="body" x1=".1" y1=".5" x2=".95" y2=".3"><stop stop-color="#f9d8de"/><stop offset="1" stop-color="#dc8194"/></linearGradient></defs>
+<path d="M34 19L40 8L47 19L54 14L59 25L66 22L73 34Z" fill="#d76b80" stroke="#b75e73" stroke-width="1.6" stroke-linejoin="round"/>
+<path d="M73 32L92 21L88 32L95 40L75 40Z" fill="#d76b80" stroke="#b75e73" stroke-width="1.6" stroke-linejoin="round"/>
+<path d="M14 29C17 12 34 7 49 16C64 20 74 28 79 36C71 47 58 60 40 66C23 72 9 64 8 51C7 42 10 35 14 29Z" fill="url(#body)" stroke="#b9667d" stroke-width="1.9" stroke-linejoin="round"/>
+<path d="M39 23C28 29 25 49 34 61" fill="none" stroke="#d58e9f" stroke-width="1.5" stroke-linecap="round"/>
+<g class="face idle">
+  <circle cx="20" cy="37" r="4.4" fill="#18364b"/>
+  <circle cx="18.5" cy="35.4" r="1.2" fill="#fffafa"/>
+  <path d="M10 52q4 4 8 0" fill="none" stroke="#18364b" stroke-width="2" stroke-linecap="round"/>
+</g>
+<g class="face clicked">
+  <circle cx="20" cy="37" r="5.6" fill="#18364b"/>
+  <circle cx="18.5" cy="35" r="1.6" fill="#fffafa"/>
+  <ellipse cx="12" cy="53" rx="3.5" ry="4.3" fill="#a84460" stroke="#18364b" stroke-width="1.4"/>
+</g>
+<g class="face reading">
+  <path d="M16 36q4 3 8 0m-13 16h5" fill="none" stroke="#18364b" stroke-width="2.8" stroke-linecap="round"/>
+</g>
+<g class="face complete">
+  <path d="M15 39q4.5-7 9 0" fill="none" stroke="#18364b" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M9 50q6 3 13-1q-4 12-10 8z" fill="#a84460" stroke="#18364b" stroke-width="1.2"/>
+</g>
+<circle cx="38" cy="25" r="1.35" fill="#73adc2"/>
+<circle cx="48" cy="29.5" r="1.3" fill="#73adc2"/>
+<circle cx="57" cy="35" r="1.25" fill="#73adc2"/>
+</svg>

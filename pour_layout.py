@@ -230,7 +230,7 @@ def build_outputs(estimate, template_path):
                     _set(ws, row, col, value)
                 ws.cell(row, 4).number_format = '#,##0.################'
                 ws.cell(row, 6).number_format = '#,##0.################'
-                ws.cell(row, 7).value = f'=ROUND(D{row}*F{row},0)'
+                ws.cell(row, 7).value = item.amount if item.amount_only else f'=ROUND(D{row}*F{row},0)'
                 ref = f"'{ws.title}'!G{row}"
                 item_refs[item_categories[id(item)]].append(ref)
                 page_refs.append(f'G{row}')
@@ -275,7 +275,7 @@ def build_outputs(estimate, template_path):
                 if category.summary_only:
                     item=category.items[0]
                     values=[index+1,item.name,item.spec,item.qty,item.unit,item.unit_price,None,item.remark]
-                    formula=f'=ROUND(D{row}*F{row},0)'
+                    formula=item.amount if item.amount_only else f'=ROUND(D{row}*F{row},0)'
                 else:
                     values=[index+1,category.name,'工事一式',1,'式',None,None,'']
                     formula='=SUM('+','.join(item_refs[index])+')'

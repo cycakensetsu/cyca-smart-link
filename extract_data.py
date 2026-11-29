@@ -186,7 +186,12 @@ def check_login(username: str, password: str) -> bool:
 # ==========================================
 # 🎨 CYCA ブランドデザイン（ロゴに合わせたモダン・高揚感）
 # ==========================================
-st.set_page_config(page_title="CYCA smart Link（ベータ版）", page_icon="🏗️", layout="wide", initial_sidebar_state="collapsed")
+from html import escape
+from guide_theme import product_name
+
+PRODUCT_NAME = product_name()
+PRODUCT_HEADER = f'<div class="header-block"><div class="main-header">{escape(PRODUCT_NAME)}</div><div class="header-gradient-line"></div></div>'
+st.set_page_config(page_title=PRODUCT_NAME, page_icon="🐟", layout="wide", initial_sidebar_state="collapsed")
 
 # ロゴパス（実行ディレクトリ基準）
 LOGO_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "cyca_logo.png")
@@ -370,9 +375,9 @@ if not st.session_state.logged_in:
         with col_logo:
             st.image(LOGO_PATH, use_container_width=True)
         with col_title:
-            st.markdown('<div class="header-block"><div class="main-header">CYCA smart Link <span class="beta-badge">ベータ版</span></div><div class="header-gradient-line"></div></div>', unsafe_allow_html=True)
+            st.markdown(PRODUCT_HEADER, unsafe_allow_html=True)
     else:
-        st.markdown('<div class="header-block"><div class="main-header">CYCA smart Link <span class="beta-badge">ベータ版</span></div><div class="header-gradient-line"></div></div>', unsafe_allow_html=True)
+        st.markdown(PRODUCT_HEADER, unsafe_allow_html=True)
     st.markdown("---")
     st.caption("更新 2026.10.23 / 5ステップ・原本注記も確認")
     st.subheader("🔐 ログイン")
@@ -421,9 +426,9 @@ if os.path.isfile(LOGO_PATH):
     with hcol1:
         st.image(LOGO_PATH, use_container_width=True)
     with hcol2:
-        st.markdown('<div class="header-block"><div class="main-header">CYCA smart Link <span class="beta-badge">ベータ版</span></div><div class="header-gradient-line"></div></div>', unsafe_allow_html=True)
+        st.markdown(PRODUCT_HEADER, unsafe_allow_html=True)
 else:
-    st.markdown('<div class="header-block"><div class="main-header">CYCA smart Link <span class="beta-badge">ベータ版</span></div><div class="header-gradient-line"></div></div>', unsafe_allow_html=True)
+    st.markdown(PRODUCT_HEADER, unsafe_allow_html=True)
 st.caption("正式な見積書を作る前に、読み取った内容を元の見積書で確認してください。")
 
 # ==========================================
@@ -448,7 +453,15 @@ from browser_backups import render_cleanup
 render_cleanup(st)
 from estimate_session import render_entry, render_invoice_route
 render_invoice_route(st)
-render_entry(st)
+with st.expander('新しい見積に切り替えるとき'):
+    render_entry(st)
+from character_guide import avatar_motion, begin as begin_character_guide
+from guide_access import from_authenticated_session as guide_access_from_login
+if guided_review_ui:
+    begin_character_guide(st, access=guide_access_from_login(st.session_state, _login_users))
+else:
+    from character_guide import disable as disable_character_guide
+    disable_character_guide(st)
 
 if '_upload_epoch' not in st.session_state:
     st.session_state['_upload_epoch'] = uuid.uuid4().hex
@@ -476,6 +489,11 @@ if st.session_state.get("_upload_signature") != upload_signature:
     st.session_state["output_project"] = ""
     st.session_state["_upload_signature"] = upload_signature
     st.session_state.pop("_effects_source_checks", None)
+    from character_guide import phase as character_phase
+    st.session_state["_guide_ready"] = False
+    st.session_state.pop("_guide_pending", None)
+    from guide_theme import line as guide_text
+    character_phase(st, "見積書を選ぶ", guide_text("welcome"))
     if uploaded_files:
         cue(st, "upload")
 
@@ -616,6 +634,7 @@ if uploaded_files:
         else:
                 temp_paths = []
                 try:
+                    avatar_motion(st, 'reading')
                     read_started = time.monotonic()
                     intake_panel.empty()
                     prepared_uploads = preserve_uploads(st, uploaded_files)
@@ -998,6 +1017,7 @@ if uploaded_files:
                         except Exception:
                             st.error("❌ エラーが発生しました。")
                 finally:
+                    avatar_motion(st, 'idle')
                     _cleanup_temp_paths(temp_paths)
 
 # ==========================================
@@ -1190,3 +1210,5 @@ if profit_mode != REVIEW_MODE:
 # Stable component position preserves the user-activated audio context across reruns.
 with effects_slot:
     render_work_effects(st)
+from character_guide import finish as finish_character_guide
+finish_character_guide(st)

@@ -1,0 +1,20 @@
+{
+  "name": "タイミク",
+  "character": "guide_character.svg",
+  "accent": "#164f68",
+  "bubble": "#fff6f7",
+  "text": "#173e3a",
+  "messages": {
+    "welcome": "まず、見積書を選んでください。",
+    "selected": "選べました。次に読み取りを始めます。",
+    "review": "品目・数量・金額を、元の見積書と見比べましょう。",
+    "markup": "上乗せする金額を入力してください。",
+    "preview": "税込{total:,}円です。金額が合っていれば「この金額で次へ」を押してください。",
+    "confirm": "税込{total:,}円です。内容が合っていれば「はい、PDFを作る」を押してください。",
+    "save": "「PDFを保存」を押して、このPCに保存してください。"
+  },
+  "products": {
+    "saika": "TAIMIX LINK",
+    "partner": "TAIMIX LINK"
+  }
+}

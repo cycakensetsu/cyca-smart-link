@@ -3,7 +3,7 @@ import hashlib
 import unittest
 
 from estimate_pipeline import build_intermediate_dataframe
-from estimate_review import (approve, build_draft, preview_allowed, review_rows,
+from estimate_review import (Target, approve, build_draft, preview_allowed, review_rows,
                              source_provisional_active, source_provisional_eligible,
                              source_subtotal_manual_eligible, source_subtotal_manual_active)
 
@@ -48,6 +48,32 @@ class SourceSubtotalGuardTests(unittest.TestCase):
                 self.assertIsNone(source_provisional_eligible(self.source, self.rows))
                 self.assertFalse(preview_allowed(self.draft()))
                 self.source['printed_subtotal_checks'] = old
+
+    def test_explicit_high_basis_prices_requested_markup_without_formal_approval(self):
+        self.source['source_variance_decision'] = source_provisional_eligible(self.source, self.rows)
+        draft = build_draft(self.rows, self.rows, [self.source],
+            [Target('全体', '全体', '上乗せ額', 100000)],
+            metadata={'宛名':'架空会社', '工事名称':'架空工事'})
+        totals = draft['payload']['合計']
+        self.assertEqual((totals['仕入原価'], totals['税抜売価'], totals['粗利益'],
+                          totals['税額'], totals['税込売価']),
+                         (150000, 250000, 100000, 25000, 275000))
+        self.assertTrue(preview_allowed(draft), draft['unresolved'])
+        self.assertEqual(draft['payload']['原本'][0]['net_total'], 138000)
+        self.assertEqual(sum(row['見積金額'] for row in draft['payload']['計算明細']), 250000)
+        with self.assertRaises(ValueError):
+            approve(draft, '架空担当')
+
+    def test_high_choice_does_not_price_through_a_separate_source_error(self):
+        self.source['source_variance_decision'] = source_provisional_eligible(self.source, self.rows)
+        self.rows[0]['ページ'] = 0
+        # Renewing the high-basis choice cannot override missing physical-page evidence.
+        self.source['source_variance_decision'] = source_provisional_eligible(self.source, self.rows)
+        draft = build_draft(self.rows, self.rows, [self.source],
+            [Target('全体', '全体', '上乗せ額', 100000)])
+        self.assertFalse(preview_allowed(draft))
+        self.assertIn('原本参照', [i['種類'] for i in draft['unresolved']])
+        self.assertEqual(draft['payload']['合計']['粗利益'], 0)
 
     def test_reading_drop_must_stop_even_when_totals_now_match(self):
         actual_rows = self.rows[1:]

@@ -57,7 +57,7 @@ def compact(value):
 
 def _unit_price_comparable(row):
     """Compare work/product rates, not summary amounts or financial credits."""
-    if row.get("集計のみ", False):
+    if row.get("集計のみ", False) or row.get('__amount_only_calculation'):
         return False
     for field in ("原価単価", "原価金額", "見積単価", "見積金額"):
         try:
@@ -197,6 +197,8 @@ def review_rows(detail, sources):
         if r.get('ページ') in ('', None) and source_metadata[source].get('pages') == 1:
             r['ページ'] = 1
             r['ページ根拠'] = '原本ファイルの実測ページ数が1'
+        from amount_only_lines import attach
+        attach(r, source_metadata[source])
         result.append(r)
     return result
 
@@ -683,7 +685,9 @@ def build_draft(original_rows, edited_rows, sources, targets=(), discount=0, met
     profit_plan = None
     selected_plan = None
     try:
-        frame = pd.DataFrame(accepted)
+        from amount_only_lines import pricing_rows, restore_original_fields
+        calculation_rows = pricing_rows(accepted, source_map)
+        frame = pd.DataFrame(calculation_rows)
         if frame.empty:
             raise ValueError("採用する明細がありません。")
         for col in ("数量", "原価単価", "原価金額"):
@@ -701,16 +705,20 @@ def build_draft(original_rows, edited_rows, sources, targets=(), discount=0, met
                               and printed_rounding(before) is not None)
             frame.at[idx,'__source_rounding_approved']=bool(allowed_rounding)
             accepted[idx]['__source_rounding_approved']=bool(allowed_rounding)
+            calculation_rows[idx]['__source_rounding_approved']=bool(allowed_rounding)
             for check in validate_intermediate(frame.loc[[idx]], {}):
                 if allowed_rounding and '単価×数量' in check['内容']:continue
                 issue("明細検算", [row['行ID']], check["内容"], "停止")
-        if not any(i["レベル"] == "停止" for i in issues):
+        # A verified, explicitly selected higher basis permits internal pricing.
+        # Its unresolved issue still prevents formal approval and output below.
+        if not any(i["レベル"] == "停止" and i["種類"] != '原本差額・社内仮見積'
+                   for i in issues):
             from pricing_options import build_options, selected
-            options = build_options(accepted, targets, metadata.get('顧客税率', .10), requested_discount, metadata.get('個別単価案'))
-            warnings = (_natural_price_warnings(accepted,pd.DataFrame(options['no_discount']['rows']),targets)
+            options = build_options(calculation_rows, targets, metadata.get('顧客税率', .10), requested_discount, metadata.get('個別単価案'))
+            warnings = (_natural_price_warnings(calculation_rows,pd.DataFrame(options['no_discount']['rows']),targets)
                         if options['no_discount'] else [])
             options['warnings'] = warnings
-            substantive = (_natural_price_warnings(accepted,pd.DataFrame(options['no_discount']['rows']),targets,substantive_only=True)
+            substantive = (_natural_price_warnings(calculation_rows,pd.DataFrame(options['no_discount']['rows']),targets,substantive_only=True)
                            if options['no_discount'] else [])
             options['blocking_warnings'] = substantive
             options['rounding_notes'] = [note for note in warnings if note not in substantive]
@@ -728,7 +736,7 @@ def build_draft(original_rows, edited_rows, sources, targets=(), discount=0, met
                     t=variant['totals']
                     entries.append({'id':key,'label':'値引きなしで希望額に合わせる' if key=='no_discount' else '自然な単価に寄せて端数を値引きする',
                                     'markup':t['調整前上乗せ'],'discount':t['顧客値引き'],'final_profit':t['最終利益'],
-                                    'warnings':warnings if key=='no_discount' else _natural_price_warnings(accepted,pd.DataFrame(variant['rows']),targets)})
+                                    'warnings':warnings if key=='no_discount' else _natural_price_warnings(calculation_rows,pd.DataFrame(variant['rows']),targets)})
             profit_plan={'signature':options['context_id'],'requires_confirmation':options['requires_confirmation'],
                          'options':entries,'exact_error':options['no_discount_error']}
             if isinstance(pricing_choice,dict) and set(pricing_choice)=={'signature','id'}:
@@ -765,6 +773,8 @@ def build_draft(original_rows, edited_rows, sources, targets=(), discount=0, met
                 if different and word in str(left.get("品名")) and word in str(right.get("品名")):
                     issue("共通費重複疑い", ids, f"複数原本に{word}があります。範囲・負担区分を確認してください。")
     priced = [{k: clean(v) for k, v in r.items()} for r in allocated.to_dict("records")]
+    from amount_only_lines import restore_original_fields
+    restore_original_fields(priced)
     unit_price_rows = [row for row in priced if _unit_price_comparable(row)]
     for i, left in enumerate(unit_price_rows):
         for right in unit_price_rows[i+1:]:
@@ -845,8 +855,12 @@ def estimate_for_output(draft):
     categories = []
     source_projects = {s['id']: _customer_source_project(s, p['計算明細']) for s in p['原本']}
     for r in p["計算明細"]:
-        item = LineItem(name=r["品名"], spec=r.get("仕様", ""), qty=float(r["数量"]), unit=r["単位"],
-                        unit_price=float(r["見積単価"]), amount=integer(r["見積金額"]),
+        from amount_only_lines import verified as amount_only_verified
+        source = next((source for source in p['原本'] if source['id'] == r.get('原本ID')), {})
+        amount_only = amount_only_verified(r, source)
+        item = LineItem(name=r["品名"], spec=r.get("仕様", ""), qty=None if amount_only else float(r["数量"]), unit='' if amount_only else r["単位"],
+                        unit_price=None if amount_only else float(r["見積単価"]), amount=integer(r["見積金額"]),
+                        amount_only=amount_only, amount_only_evidence=r.get('原本金額行の根拠') if amount_only else None,
                         remark=str(r.get("顧客備考", "")), section=r.get("部位", ""), row_id=r['行ID'],
                         source_id=r.get('原本ID', ''), source_project=source_projects.get(r.get('原本ID'), ''))
         summary_only = bool(r.get("集計のみ", False))
