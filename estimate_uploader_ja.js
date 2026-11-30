@@ -4,7 +4,7 @@
   const browse = 'ファイルを選ぶ';
   const pickerLabels = new Set(['Browse files', 'Upload', browse]);
   // Tabs kept open during an update can still hold the original translator.
-  const installed = Symbol.for('cyca.estimateUploaderJapanese.v2');
+  const installed = Symbol.for('cyca.estimateUploaderJapanese.v3');
   if (document[installed]) {
     document[installed]();
     return;
@@ -24,8 +24,10 @@
     for (const dropzone of document.querySelectorAll(selector)) {
       for (const button of dropzone.querySelectorAll('button')) {
         const label = button.getAttribute('aria-label');
-        if (pickerLabels.has(button.textContent.trim()) || pickerLabels.has(label)) {
-          textNodes(button, text => pickerLabels.has(text.trim()) ? text.replace(text.trim(), browse) : text);
+        // The current widget includes an icon's "upload" text before its label.
+        const copy = button.querySelector('p') ?? button;
+        if (pickerLabels.has(copy.textContent.trim()) || pickerLabels.has(label)) {
+          textNodes(copy, text => pickerLabels.has(text.trim()) ? text.replace(text.trim(), browse) : text);
           button.setAttribute('aria-label', browse);
           button.setAttribute('title', browse);
         } else if (label === 'Add files') {
