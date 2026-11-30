@@ -3,7 +3,8 @@
   const selector = '.st-key-beginner_intake [data-testid="stFileUploaderDropzone"], .st-key-character_hub [data-testid="stFileUploaderDropzone"]';
   const browse = 'ファイルを選ぶ';
   const pickerLabels = new Set(['Browse files', 'Upload', browse]);
-  const installed = Symbol.for('cyca.estimateUploaderJapanese');
+  // Tabs kept open during an update can still hold the original translator.
+  const installed = Symbol.for('cyca.estimateUploaderJapanese.v2');
   if (document[installed]) {
     document[installed]();
     return;
