@@ -40,6 +40,10 @@ class WorkEffectsTest(unittest.TestCase):
         self.assertEqual(len(st.session_state['_effects_events']), 2)
 
     def test_document_names_are_escaped_and_loading_uses_real_count(self):
+        from product_design import product_header
+
         self.assertNotIn('<script>', ready_panel(['<script>bad</script>.pdf']))
         self.assertIn('3件の原本', loading_panel(3))
         self.assertIn('2ページ目', loading_panel(3, 2))
+        self.assertIn('>TAIMIX LINK<', loading_panel(3))
+        self.assertIn('TAIMI<span class="taimix-brand__x">X</span> LINK', product_header('TAIMIX LINK'))

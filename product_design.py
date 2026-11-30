@@ -1,7 +1,16 @@
-"""CYCA's restrained navy/cyan identity; no business data in decorations."""
+"""TAIMIX LINK branding and estimate process panels."""
 from html import escape
 
+from guide_theme import product_name
+
 STYLE = '''<style>
+.taimix-brand {display:grid;place-items:center;min-height:clamp(104px,15vw,170px);padding:22px 16px;box-sizing:border-box;border-radius:15px;background:#0e4268;background:linear-gradient(145deg,#0c325c 0%,#0d527c 62%,#107e8d 100%)}
+.taimix-brand h1 {margin:0;padding:0;color:#fff;text-align:center;font:600 clamp(1.55rem,5.8vw,3.25rem)/1.12 system-ui,sans-serif;letter-spacing:.14em;white-space:nowrap}
+.taimix-brand__x {position:relative;display:inline-block;color:transparent;letter-spacing:.12em}
+.taimix-brand__x::before,.taimix-brand__x::after {content:"";position:absolute;inset:17% 10% 14% 0}
+.taimix-brand__x::before {background:#fff;clip-path:polygon(0 0,21% 0,100% 100%,79% 100%)}
+.taimix-brand__x::after {background:#3bdbe1;clip-path:polygon(79% 0,100% 0,21% 100%,0 100%)}
+@media(max-width:350px){.taimix-brand h1{letter-spacing:.10em}}
 .cyca-received{margin:14px 0 18px;padding:18px 22px;background:#f3f7fa;border:1px solid #d8e4eb;border-radius:14px;color:#183248}.cyca-received-heading{display:flex;justify-content:space-between;align-items:center;font-size:17px;font-weight:700}.cyca-received-heading b{font-size:13px;background:#e0edf2;padding:3px 10px;border-radius:20px}.cyca-file-list{list-style:none;padding:0!important;margin:12px 0!important}.cyca-file-list li{display:flex;align-items:baseline;gap:12px;padding:10px 0;border-top:1px solid #dce6ed;font-size:14px;line-height:1.6;overflow-wrap:anywhere}.cyca-file-number{font-size:12px;color:#527589;flex:0 0 24px;font-variant-numeric:tabular-nums}.cyca-received p{font-size:13px;color:#526879;margin:8px 0 0}.cyca-file-list li span:last-child{white-space:pre-wrap}
 [data-testid="stFileUploaderFile"]{width:100%!important;min-width:0!important}[data-testid="stFileUploaderFileName"]{white-space:normal!important;overflow-wrap:anywhere;max-width:none!important}[data-testid="stFileUploaderFileNames"]{max-height:none!important;overflow:visible!important}
 .cyca-scan{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:24px;padding:26px 30px;margin:16px 0;border:1px solid #24516b;border-radius:16px;background:radial-gradient(ellipse at 5% 10%,#0f4957aa,transparent 65%),#091727;color:#edf8ff;box-shadow:0 12px 32px #08223824}
@@ -22,11 +31,17 @@ STYLE = '''<style>
 </style>'''
 
 
+def product_header(name):
+    before, x, after = name.partition('X')
+    accent = '<span class="taimix-brand__x">X</span>' if x else ''
+    return f'<header class="taimix-brand"><h1>{escape(before)}{accent}{escape(after)}</h1></header>'
+
+
 def loading_panel(count, page=None):
     detail = '文字・数量・単価を読み取り、工種ごとに整理しています。'
     if page is not None:
         detail = f'原本の{int(page)}ページ目を読み取っています。完了後に内容を確認できます。'
-    return f'''<div class="cyca-scan" role="status"><div class="cyca-ring" aria-hidden="true"><span class="cyca-paper"></span></div><div style="flex:1"><div class="eyebrow">CYCA SMART LINK</div><div class="headline">{int(count)}件の原本を、見積のかたちへ。</div><div class="detail">{detail}</div><div class="cyca-track"><i></i></div></div></div>'''
+    return f'''<div class="cyca-scan" role="status"><div class="cyca-ring" aria-hidden="true"><span class="cyca-paper"></span></div><div style="flex:1"><div class="eyebrow">{escape(product_name())}</div><div class="headline">{int(count)}件の原本を、見積のかたちへ。</div><div class="detail">{detail}</div><div class="cyca-track"><i></i></div></div></div>'''
 
 
 def ready_panel(names, action_label='見積書を読み取る', *, read=False):
