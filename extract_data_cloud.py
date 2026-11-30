@@ -53,7 +53,7 @@ from estimate_review import REVIEW_MODE
 from review_ui import preserve_uploads, capture_extraction, render_review, vault as review_vault
 from legacy_exports import queue_draft_export, render_draft_exports
 from work_effects import cue, render as render_work_effects
-from product_design import STYLE as PRODUCT_STYLE, loading_panel, ready_panel
+from product_design import STYLE as PRODUCT_STYLE, loading_panel, product_header, ready_panel
 
 HORIZONTAL_FORMAT = "彩架建設 横型見積書（Numbers対応・A4横）"
 
@@ -184,17 +184,13 @@ def check_login(username: str, password: str) -> bool:
     return authenticate(username, password, load_users())
 
 # ==========================================
-# 🎨 CYCA ブランドデザイン（ロゴに合わせたモダン・高揚感）
+# ブランド表示
 # ==========================================
-from html import escape
 from guide_theme import product_name
 
 PRODUCT_NAME = product_name()
-PRODUCT_HEADER = f'<div class="header-block"><div class="main-header">{escape(PRODUCT_NAME)}</div><div class="header-gradient-line"></div></div>'
+PRODUCT_HEADER = product_header(PRODUCT_NAME)
 st.set_page_config(page_title=PRODUCT_NAME, page_icon="🐟", layout="wide", initial_sidebar_state="collapsed")
-
-# ロゴパス（実行ディレクトリ基準）
-LOGO_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "cyca_logo.png")
 
 st.markdown("""
 <style>
@@ -206,22 +202,6 @@ st.markdown("""
         --cyca-light: #4a7bc8;
         --cyca-silver: #6b8cae;
         --cyca-glow: rgba(74, 123, 200, 0.4);
-    }
-    /* ヘッダーエリア：白背景・コンパクト。下に流れるグラデーションライン */
-    .header-block {
-        margin-bottom: 24px;
-        padding-bottom: 0;
-    }
-    .main-header {
-        font-size: 1.5rem;
-        font-weight: 800;
-        color: #1e3c72;
-        background: transparent;
-        padding: 12px 0 0 0;
-        text-align: center;
-        margin: 0;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
     }
     /* 誰が見てもベータ版とわかる表示 */
     .beta-badge {
@@ -237,35 +217,6 @@ st.markdown("""
         letter-spacing: 0.08em;
         box-shadow: 0 2px 8px rgba(230, 81, 0, 0.4);
     }
-    /* 彩架 smart Link の下の流れるグラデーションのバー */
-    .header-gradient-line {
-        height: 4px;
-        margin-top: 10px;
-        margin-bottom: 0;
-        border-radius: 2px;
-        background: linear-gradient(90deg,
-            transparent 0%,
-            #6b8cae 15%,
-            #2a5298 40%,
-            #1e3c72 50%,
-            #2a5298 60%,
-            #6b8cae 85%,
-            transparent 100%);
-        background-size: 200% 100%;
-        animation: gradientFlow 4s ease-in-out infinite;
-    }
-    @keyframes gradientFlow {
-        0%, 100% { background-position: 0% 50%; }
-        50% { background-position: 100% 50%; }
-    }
-    .header-with-logo {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 20px;
-        flex-wrap: wrap;
-    }
-    .header-with-logo img { border-radius: 8px; }
     /* サブ見出し：シャープでプロ仕様 */
     .sub-header {
         font-size: 1.25rem;
@@ -369,14 +320,7 @@ if not session_valid(st.session_state, _login_users):
     st.session_state.logged_in = False
 
 if not st.session_state.logged_in:
-    if os.path.isfile(LOGO_PATH):
-        col_logo, col_title = st.columns([1, 2])
-        with col_logo:
-            st.image(LOGO_PATH, use_container_width=True)
-        with col_title:
-            st.markdown(PRODUCT_HEADER, unsafe_allow_html=True)
-    else:
-        st.markdown(PRODUCT_HEADER, unsafe_allow_html=True)
+    st.markdown(PRODUCT_HEADER, unsafe_allow_html=True)
     st.markdown("---")
     st.caption("更新 2026.10.23 / 5ステップ・部位と原本条件を保持")
     st.subheader("🔐 ログイン")
@@ -429,15 +373,7 @@ def _get_api_key():
 
 MY_API_KEY = _get_api_key()
 
-# ヘッダー表示（ロゴ + CYCA smart Link）
-if os.path.isfile(LOGO_PATH):
-    hcol1, hcol2 = st.columns([1, 3])
-    with hcol1:
-        st.image(LOGO_PATH, use_container_width=True)
-    with hcol2:
-        st.markdown(PRODUCT_HEADER, unsafe_allow_html=True)
-else:
-    st.markdown(PRODUCT_HEADER, unsafe_allow_html=True)
+st.markdown(PRODUCT_HEADER, unsafe_allow_html=True)
 st.caption("正式な見積書を作る前に、読み取った内容を元の見積書で確認してください。")
 
 # ==========================================
@@ -464,7 +400,7 @@ from estimate_session import render_entry, render_invoice_route
 render_invoice_route(st)
 with st.expander('新しい見積に切り替えるとき'):
     render_entry(st)
-from character_guide import avatar_motion, begin as begin_character_guide
+from character_guide import avatar_motion, begin as begin_character_guide, phase as guide_phase
 from guide_access import from_authenticated_session as guide_access_from_login
 if guided_review_ui:
     begin_character_guide(st, access=guide_access_from_login(st.session_state, _login_users))
@@ -643,7 +579,9 @@ if uploaded_files:
         else:
                 temp_paths = []
                 try:
-                    avatar_motion(st, 'reading')
+                    guide_phase(st, '見積書を読み取る',
+                                '見積書を読み取っています。終わったら原本と見比べましょう。',
+                                mood='reading')
                     read_started = time.monotonic()
                     intake_panel.empty()
                     prepared_uploads = preserve_uploads(st, uploaded_files)

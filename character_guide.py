@@ -21,9 +21,9 @@ _NEXT_QUESTION = re.compile(
 )
 _WELCOME = 'まず、見積書を選んでください。'
 _MOTIONS = {
-    'idle': 'taimiku-float 1.7s ease-in-out 2',
-    'reading': 'taimiku-focus 1.2s ease-in-out infinite',
-    'complete': 'taimiku-celebrate .65s ease-in-out 2',
+    'idle': 'taimiku-float 2.3s ease-in-out 2',
+    'reading': 'taimiku-focus 1.35s ease-in-out infinite',
+    'complete': 'taimiku-celebrate .7s ease-in-out 2',
 }
 
 
@@ -142,7 +142,7 @@ def begin(st, *, access=None, help_enabled=True):
                 flex-wrap: nowrap; align-items: center; gap: .5rem;
             }
             .st-key-guide_launcher [data-testid="stColumn"]:first-child {
-                flex: 0 0 48px; width: 48px; min-width: 0;
+                flex: 0 0 68px; width: 68px; min-width: 0;
             }
             .st-key-guide_launcher [data-testid="stColumn"]:last-child {
                 flex: 1 1 auto; width: auto; min-width: 0;
@@ -156,21 +156,21 @@ def begin(st, *, access=None, help_enabled=True):
                 background: #eaf5f5; color: #164f68; border-color: #164f68;
             }
             .st-key-guide_fish button {
-                position: relative; width: 48px; min-width: 48px; height: 44px; padding: 0;
+                position: relative; width: 68px; min-width: 68px; height: 60px; padding: 0;
             }
             .st-key-guide_fish button::before {
                 content: ""; position: absolute; inset: 0; pointer-events: none;
-                background-repeat: no-repeat; background-position: center; background-size: 40px auto;
+                background-repeat: no-repeat; background-position: center; background-size: 54px auto;
             }
             .st-key-guide_fish button p { font-size: 0; line-height: 0; }
             .st-key-guide_launcher button:focus-visible { outline: 3px solid #167291; outline-offset: 2px; }
             .st-key-guide_chat [data-testid="stText"] { white-space: pre-wrap; overflow-wrap: anywhere; }
-            @keyframes taimiku-float { 50% { transform: translateY(-2px); } }
-            @keyframes taimiku-focus { 50% { transform: translateX(3px) rotate(-4deg); } }
-            @keyframes taimiku-celebrate { 45% { transform: translateY(-4px) rotate(6deg); } }
+            @keyframes taimiku-float { 50% { transform: translateY(-5px); } }
+            @keyframes taimiku-focus { 50% { transform: translateX(6px) rotate(-9deg); } }
+            @keyframes taimiku-celebrate { 45% { transform: translateY(-7px) rotate(10deg) scale(1.06); } }
             @keyframes taimiku-greet {
                 0%, 77% { background-image: var(--guide-greet-picture); }
-                35% { transform: translateY(-3px) scale(1.08); }
+                35% { transform: translateY(-7px) rotate(-7deg) scale(1.12); }
             }
             @media (prefers-reduced-motion: reduce) {
                 .st-key-guide_fish button::before { animation: none !important; }
@@ -236,7 +236,7 @@ def avatar_motion(st, mood):
         variant = content.replace(b'data-mood="idle"', f'data-mood="{face}"'.encode('ascii')) if picture.suffix == '.svg' else content
         return f'url("data:image/{image_type};base64,{b64encode(variant).decode("ascii")}")'
 
-    motion = 'taimiku-greet .62s ease-out' if _LOCAL.greet and mood != 'reading' else _MOTIONS[mood]
+    motion = 'taimiku-greet .82s ease-out' if _LOCAL.greet and mood != 'reading' else _MOTIONS[mood]
     _LOCAL.slots['avatar_style'].html(f"""<style>
         .st-key-guide_fish button::before {{
             background-image: {image_for(mood)};

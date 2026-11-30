@@ -2,6 +2,7 @@
 (() => {
   const selector = '.st-key-beginner_intake [data-testid="stFileUploaderDropzone"], .st-key-character_hub [data-testid="stFileUploaderDropzone"]';
   const browse = 'ファイルを選ぶ';
+  const pickerLabels = new Set(['Browse files', 'Upload', browse]);
   const installed = Symbol.for('cyca.estimateUploaderJapanese');
   if (document[installed]) {
     document[installed]();
@@ -20,11 +21,16 @@
 
   function apply() {
     for (const dropzone of document.querySelectorAll(selector)) {
-      const button = dropzone.querySelector('button');
-      if (button && (button.textContent.trim() === 'Browse files' || button.textContent.trim() === browse)) {
-        textNodes(button, text => text === 'Browse files' ? browse : text);
-        button.setAttribute('aria-label', browse);
-        button.setAttribute('title', browse);
+      for (const button of dropzone.querySelectorAll('button')) {
+        const label = button.getAttribute('aria-label');
+        if (pickerLabels.has(button.textContent.trim()) || pickerLabels.has(label)) {
+          textNodes(button, text => pickerLabels.has(text.trim()) ? text.replace(text.trim(), browse) : text);
+          button.setAttribute('aria-label', browse);
+          button.setAttribute('title', browse);
+        } else if (label === 'Add files') {
+          button.setAttribute('aria-label', 'ファイルを追加');
+          button.setAttribute('title', 'ファイルを追加');
+        }
       }
       const instructions = dropzone.querySelector('[data-testid="stFileUploaderDropzoneInstructions"]');
       textNodes(instructions, text => {
