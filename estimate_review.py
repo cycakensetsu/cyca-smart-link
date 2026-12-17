@@ -746,17 +746,23 @@ def build_draft(original_rows, edited_rows, sources, targets=(), discount=0, met
                     pricing_choice=None
                 else:
                     pricing_choice=choice_for(options,pricing_choice['id']=='rounding_discount')
-            plan = selected(options, pricing_choice)
-            if options['requires_confirmation'] and pricing_choice is None:
-                issue('利益配分案', [], '希望額との差や単価・利益配分を確認してください。比較欄で確認した内容に合う案を選ぶと進めます。', '停止')
-            elif pricing_choice is not None:
-                selected_plan=next(e for e in entries if e['id']==('rounding_discount' if pricing_choice.get('mode') == 'discount_adjustment' else 'no_discount'))
-            if plan['totals']['最終利益'] != options['desired_profit']:
-                issue('希望額との差', [], '上乗せ額が希望額と一致しません。上乗せ額を見直すか、希望額に合う比較案を明示して選んでください。', '停止')
-            allocated = pd.DataFrame(plan['rows'])
-            discount = plan['totals']['顧客値引き']
-            if discount and not str(metadata.get('値引き理由', '')).strip():
-                metadata['値引き理由'] = '単価の端数調整案（利用者が案を選択）'
+            if pricing_choice is None and not exact and options['proposal']:
+                # Keep the proposal inert: show the choice without marking it
+                # selected or changing the draft's totals before approval.
+                issue('利益配分案', [], '整数単価で指定額を保つには、端数値引き案を確認して選んでください。', '停止')
+                allocated = frame
+            else:
+                plan = selected(options, pricing_choice)
+                if options['requires_confirmation'] and pricing_choice is None:
+                    issue('利益配分案', [], '希望額との差や単価・利益配分を確認してください。比較欄で確認した内容に合う案を選ぶと進めます。', '停止')
+                elif pricing_choice is not None:
+                    selected_plan=next(e for e in entries if e['id']==('rounding_discount' if pricing_choice.get('mode') == 'discount_adjustment' else 'no_discount'))
+                if plan['totals']['最終利益'] != options['desired_profit']:
+                    issue('希望額との差', [], '上乗せ額が希望額と一致しません。上乗せ額を見直すか、希望額に合う比較案を明示して選んでください。', '停止')
+                allocated = pd.DataFrame(plan['rows'])
+                discount = plan['totals']['顧客値引き']
+                if discount and not str(metadata.get('値引き理由', '')).strip():
+                    metadata['値引き理由'] = '単価の端数調整案（利用者が案を選択）'
         else:
             allocated = frame
     except (ValueError, TypeError, KeyError) as exc:

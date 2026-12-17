@@ -20,13 +20,13 @@ class SimpleMarkupPolicy(unittest.TestCase):
         self.assertEqual(d['payload']['値引き'],0)
         self.assertIsNone(d['payload']['利益配分案'])
     def test_amount_grid_failure_still_requires_explicit_matching_proposal(self):
-        d=draft_for([('大量材料',100000,'個',2)],19999)
+        d=draft_for([('材料',10,'個',2000)],9999)
         self.assertIsNone(d['pricing_options']['no_discount'])
         self.assertFalse(preview_allowed(d))
         with self.assertRaises(ValueError):approve(d,'fictional')
-        selected=draft_for([('大量材料',100000,'個',2)],19999,choice=choice_for(d['pricing_options'],True))
+        selected=draft_for([('材料',10,'個',2000)],9999,choice=choice_for(d['pricing_options'],True))
         self.assertEqual(selected['unresolved'],[])
-        self.assertEqual(selected['payload']['合計']['粗利益'],19999)
+        self.assertEqual(selected['payload']['合計']['粗利益'],9999)
         self.assertEqual(selected['payload']['値引き'],-1)
     def test_explicit_cap_override_is_not_treated_as_cosmetic(self):
         rows,sources,meta=quote_fixture(profit_fixture.ProfitProposalsTest.NATURAL)

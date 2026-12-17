@@ -51,7 +51,7 @@ class MarkupRulesTest(unittest.TestCase):
                 self.assertEqual(round(row["数量"] * row["見積単価"]), row["見積金額"])
 
     def test_fixed_and_percent_modes_preserve_exact_total_across_vendors(self):
-        detail, _ = frame([("高単価工事", 6.5, "㎡", 18000), ("諸経費", 1, "式", 10000)])
+        detail, _ = frame([("高単価工事", 6.5, "㎡", 18000), ("諸経費", 1, "式", 7000), ("仕上げ", 1, "箇所", 3000)])
         detail.loc[1, "見積元"] = "別会社"
         cost, _ = build_cost_basis_dataframe({}, detail)
         for mode, value, add in (("固定金額（円）を全体に割り振る", 10001, 10001),
@@ -68,7 +68,8 @@ class MarkupRulesTest(unittest.TestCase):
             self.assertEqual(wb["見積書"]["C13"].value, "='工事品目集計'!G26")
             self.assertNotIn("AND(", quote[f"G{row}"].value)
             rate = quote[f"F{row}"].value
-            self.assertEqual(quote[f"F{row}"].number_format, "#,##0" if float(rate).is_integer() else "#,##0.00")
+            self.assertTrue(float(rate).is_integer())
+            self.assertEqual(quote[f"F{row}"].number_format, "#,##0")
 
     def test_missing_and_inconsistent_source_data_block_output(self):
         detail, cost = frame([("工事", 19, "㎡", 4250)])
@@ -131,7 +132,10 @@ class MarkupRulesTest(unittest.TestCase):
     def test_visible_detail_preview_matches_allocated_file(self):
         detail, cost = frame([("工事", 19, "㎡", 4250)])
         detail['仕様'] = '5.5mm'
-        allocated, _ = apply_company_profit_to_details(detail, cost, {"テスト工務店": 10000})
+        with self.assertRaisesRegex(ValueError, "整数円"):
+            apply_company_profit_to_details(detail, cost, {"テスト工務店": 10000})
+        allocated, _ = apply_company_profit_to_details(detail, cost, {"テスト工務店": 10013})
+        self.assertTrue(float(allocated.iloc[0]["見積単価"]).is_integer())
         preview, issues = vendor_detail_dataframe(allocated)
         self.assertEqual(issues, [])
         self.assertEqual(preview.iloc[1]['単価'], allocated.iloc[0]['見積単価'])

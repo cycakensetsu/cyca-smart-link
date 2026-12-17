@@ -76,11 +76,12 @@ class PricingOptionsTest(unittest.TestCase):
             self.assertFalse(reconcile_choice(state,o),'old settings cannot resurrect adoption')
 
     def test_fixed_prices_huge_and_fractional_quantities(self):
-        for qty,rate,profit in [(100000,2,20000),(1000.5,200,20010),(.125,80000,1000),(6.5,18000,10001)]:
+        for qty,rate,profit in [(1000.5,200,20010),(.125,80000,1000),(6.5,18000,10004)]:
             with self.subTest(qty=qty):
                 f,_=frame([('実数量工事',qty,'m',rate),('別作業',1,'箇所',20000)])
                 f['単価固定']=[False,True]
                 out=_allocate_group_markup(f,int(f['原価金額'].sum())+profit)
+                self.assertTrue(all(float(v).is_integer() for v in out['見積単価']))
                 self.assertEqual(out.iloc[1]['見積単価'],20000)
                 self.assertEqual(out.iloc[1]['上乗せ額'],0)
                 self.assertEqual(out['上乗せ額'].sum(),profit)
@@ -97,24 +98,25 @@ class PricingOptionsTest(unittest.TestCase):
         self.assertFalse(reconcile_inputs(state,rows,targets,.1,0))
         self.assertNotIn(KEY,state)
 
-    def test_infeasible_price_grid_can_only_apply_attainable_proposal_after_selection(self):
+    def test_infeasible_price_grid_without_bounded_integer_proposal_blocks_export(self):
         f,_=frame([('大量材料',100000,'個',2)])
         o=build_options(f.to_dict('records'),[Target('全体','全体','上乗せ額',19999)])
         self.assertIsNone(o['no_discount'])
         with self.assertRaises(ValueError):selected(o)
-        p=selected(o,choice_for(o,True))
-        self.assertEqual(p['totals']['顧客値引き'],-1)
-        self.assertEqual(p['totals']['最終利益'],19999)
+        self.assertIsNone(o['proposal'])
+        with self.assertRaises(ValueError):choice_for(o,True)
+        with self.assertRaisesRegex(ValueError,'整数円'):
+            _allocate_group_markup(f, int(f['原価金額'].sum()) + 20000)
 
     def test_multiple_scopes_preserve_requested_final_profit_and_source_credits(self):
         f,_=frame([('工事A',10,'m',10000),('工事B',20,'m',10000),('仕入値引き',1,'式',-5000)])
         f.loc[1,'見積元']='B社'
         rows=f.to_dict('records')
-        o=build_options(rows,[Target('業者別','テスト工務店','上乗せ額',12345),Target('業者別','B社','上乗せ額',23456)],requested_discount=-1000)
+        o=build_options(rows,[Target('業者別','テスト工務店','上乗せ額',12000),Target('業者別','B社','上乗せ額',24000)],requested_discount=-1180)
         p=selected(o,choice_for(o,True))
-        self.assertEqual(p['totals']['最終利益'],35801)
+        self.assertEqual(p['totals']['最終利益'],36000)
         self.assertEqual(p['rows'][2]['見積金額'],-5000)
-        self.assertEqual(p['totals']['顧客値引き'],-1000)
+        self.assertEqual(p['totals']['顧客値引き'],-1180)
 
     def test_reject_and_adopt_persist_in_real_private_draft_and_zip(self):
         from estimate_review import OriginalVault

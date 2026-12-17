@@ -207,7 +207,7 @@ class ConversationTest(unittest.TestCase):
         self.assertEqual(example['上乗せ額'], 25000)
         self.assertEqual(example['値引き後売価（税抜）'], 124000)
         self.assertEqual(example['値引き後粗利益額'], 24000)
-        self.assertEqual(figures[0]['売価小計（税抜）'], 111111)
+        self.assertNotIn('売価小計（税抜）', figures[0])
 
     def test_page_instruction_uses_real_item_no_and_does_not_edit_amounts(self):
         from conversation_assistant import print_rows

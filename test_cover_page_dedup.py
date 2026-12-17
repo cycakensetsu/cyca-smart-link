@@ -59,12 +59,12 @@ class DanjyouTest(unittest.TestCase):
     def test_markup_is_applied_once(self):
         detail_df = make_detail_df()
         cost_df, vendor_summaries = build_cost_basis_dataframe(make_summary_data(), detail_df)
-        detail_p, cost_p = apply_company_profit_to_details(detail_df, cost_df, {VENDOR: 100000})
-        self.assertEqual(int(cost_p["見積金額"].sum()), 267000)
-        self.assertEqual(int(detail_p["見積金額"].sum()), 267000)
+        detail_p, cost_p = apply_company_profit_to_details(detail_df, cost_df, {VENDOR: 99976})
+        self.assertEqual(int(cost_p["見積金額"].sum()), 266976)
+        self.assertEqual(int(detail_p["見積金額"].sum()), 266976)
         _, totals = build_vendor_work_summary_dataframe(vendor_summaries, cost_p)
-        self.assertEqual(totals["改小計"], 267000)
-        self.assertEqual(totals["工事費計"], 267000 + 26700)
+        self.assertEqual(totals["改小計"], 266976)
+        self.assertEqual(totals["工事費計"], 266976 + 26698)
 
     def test_two_different_works_in_one_pdf_are_kept(self):
         """同一PDF・同一業者でも工事名が違えば別工事として両方残す（誤削除の防止）。"""

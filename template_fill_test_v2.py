@@ -1236,6 +1236,15 @@ def fill_estimate_v2(
 
     # 1) データ整合性の検証（致命的な errors があれば流し込まない）
     errors, warnings = _validate_estimate(estimate)
+    # Validate both PDF and Numbers before either renderer is called.
+    from markup_rules import overhead_requires_rounding
+    for category in estimate.categories:
+        for line in category.items:
+            if overhead_requires_rounding(line.name, line.amount):
+                errors.append(f"「{line.name}」を千円単位にしてから出力してください。")
+            if line.unit_price is not None and not float(line.unit_price).is_integer():
+                errors.append(f"「{line.name}」の見積単価に小数があります。単価を整数円で確定してください。")
+
 
     date_part = datetime.now().strftime("%Y%m%d_%H%M%S")
     safe = lambda s: str(s).replace("/", "").replace("\\", "").replace(" ", "").strip()
