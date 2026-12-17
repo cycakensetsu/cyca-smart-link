@@ -132,7 +132,7 @@ def build_options(rows, targets=(), tax_rate=.10, requested_discount=0, rounding
         overhead_issue = ''
     except ValueError as exc:
         overhead_issue = str(exc)
-    if desired_profit > 0 or overhead_issue:
+    if desired_profit > 0 or overhead_issue or (base is None and groups and any(r.get('__source_rounding_approved') for r in rows)):
         try:
             if rounding is not None:
                 from round_pricing import custom_candidate
@@ -165,7 +165,7 @@ def build_options(rows, targets=(), tax_rate=.10, requested_discount=0, rounding
                 candidate = None
                 # A bounded search can offer an explicitly discounted attainable
                 # amount when the exact goal is outside the quantity price grid.
-                for extra in sorted({1,10,100,500,1000,5000,10000,limit}):
+                for extra in sorted(set(range(1, 21)) | {25,50,100,200,500,1000,5000,10000,limit}):
                     if extra > limit:
                         continue
                     try:

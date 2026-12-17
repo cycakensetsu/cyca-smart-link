@@ -212,7 +212,10 @@ class SourceSectionsTest(unittest.TestCase):
             if draft['profit_plan'] and draft['profit_plan']['requires_confirmation']:
                 self.assertIn('利益配分案',[i['種類'] for i in draft['unresolved']])
                 self.assertEqual(draft['payload']['値引き'],0)
-                choice={'signature':draft['profit_plan']['signature'],'id':'no_discount'}
+                choices={e['id'] for e in draft['profit_plan']['options']}
+                self.assertTrue(choices)
+                choice={'signature':draft['profit_plan']['signature'],
+                        'id':'no_discount' if 'no_discount' in choices else 'rounding_discount'}
                 draft=build_draft(rows,copy.deepcopy(rows),[source],[target],metadata=metadata,
                                   pricing_choice=choice)
             self.assertEqual(draft['unresolved'],[])
@@ -221,6 +224,7 @@ class SourceSectionsTest(unittest.TestCase):
             for before,priced in zip(rows,draft['payload']['計算明細']):
                 for field in ('品名','仕様','数量','単位','原価単価','原価金額'):
                     self.assertEqual(before[field],priced[field])
+                self.assertTrue(float(priced['見積単価']).is_integer())
                 self.assertEqual(line_amount(priced['数量'],priced['見積単価']),priced['見積金額'])
         self.assertEqual(rows[0]['原価金額'],10095)
 
