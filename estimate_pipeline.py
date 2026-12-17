@@ -1468,7 +1468,113 @@ def _balanced_natural_allocation(desired, caps, quanta, target):
     return None
 
 
+def _integer_quote_rates(detail, proposal, target, *, pool_similar, allow_low_price_cap_override, balance_multiplier):
+    """Rebalance the exact total with whole-yen customer prices, never extra fees."""
+    from markup_rules import fixed_price, measured_add_cap, natural_rate_tick
+    groups = {}
+    fixed = 0
+    positive_cost = sum(max(0, float(v)) for v in detail["原価金額"])
+    increment = target - sum(float(v) for v in detail["原価金額"])
+    ratio = increment / positive_cost if positive_cost else 0
+    for idx, row in detail.iterrows():
+        qty, rate, amount = map(float, (row["数量"], row["原価単価"], row["原価金額"]))
+        lump = normalize_text(row["単位"]) in ("式", "一式")
+        if lump or qty <= 0 or rate <= 0 or amount <= 0 or fixed_price(row.get('単価固定', False)):
+            quoted = float(proposal.at[idx, "見積単価"])
+            line = int(proposal.at[idx, "見積金額"])
+            if not quoted.is_integer():
+                raise ValueError("一式または固定項目の単価を整数円で確定できません。明細を確認してください。")
+            fixed += line
+            continue
+        name = re.sub(r"\d+階|\s+", "", normalize_text(row["品名"]))
+        key = (name, normalize_text(row.get("仕様", "")), row["単位"], rate) if pool_similar else (idx,)
+        groups.setdefault(key, []).append((idx, qty, rate))
+    group_rows = list(groups.values())
+    total = target - fixed
+    for quantum, radius in ((100, 4), (10, 10), (1, 18), (1, 50)):
+        options, anchors = [], []
+        for rows in group_rows:
+            original = rows[0][2]
+            preferred = sum(float(proposal.at[i, "見積単価"]) * q for i, q, _ in rows) / sum(q for _, q, _ in rows)
+            floor = math.ceil(original)
+            caps = {}
+            for i, qty, _ in rows:
+                cost = float(detail.at[i, "原価金額"])
+                caps[i] = (math.floor(increment * cost / positive_cost * balance_multiplier)
+                           if balance_multiplier is not None and positive_cost
+                           else measured_add_cap(cost, ratio, allow_low_price_cap_override))
+            center = int(round(preferred / quantum))
+            rates = {floor, *(n * quantum for n in range(center - radius, center + radius + 1))}
+            choices = {}
+            for rate in rates:
+                if rate < floor or any(caps[i] is not None and line_amount(q, rate) - float(detail.at[i, "原価金額"]) > caps[i]
+                                       for i, q, _ in rows):
+                    continue
+                amount = sum(line_amount(q, rate) for _, q, _ in rows)
+                # Prefer nearby prices and tidy figures, not just the first solution.
+                cost = sum(abs(rate - float(proposal.at[i, "見積単価"])) * q for i, q, _ in rows)
+                if rate != original and rate % natural_rate_tick(rate):
+                    cost += max(1.0, sum(q for _, q, _ in rows)) * 2
+                candidate = (cost, rate)
+                if amount not in choices or candidate < choices[amount]:
+                    choices[amount] = candidate
+            if not choices:
+                break
+            options.append(choices)
+            anchors.append(min(choices, key=lambda a: choices[a]))
+        if len(options) != len(group_rows):
+            continue
+        mins = [0] * (len(options) + 1)
+        maxs, near = mins.copy(), mins.copy()
+        for k in range(len(options) - 1, -1, -1):
+            mins[k] = mins[k+1] + min(options[k])
+            maxs[k] = maxs[k+1] + max(options[k])
+            near[k] = near[k+1] + anchors[k]
+        states = {0: (0.0, ())}
+        for k, fees in enumerate(options):
+            next_states = {}
+            for running, (cost, rates) in states.items():
+                for amount, (delta, rate) in fees.items():
+                    value = running + amount
+                    if not mins[k+1] <= total - value <= maxs[k+1]:
+                        continue
+                    new_cost = cost + delta
+                    if value not in next_states or new_cost < next_states[value][0]:
+                        next_states[value] = (new_cost, rates + (rate,))
+            if len(next_states) > 3000:
+                best = sorted(next_states, key=lambda value: (next_states[value][0] + abs(total - value - near[k+1]), value))[:3000]
+                next_states = {value: next_states[value] for value in best}
+            states = next_states
+            if not states:
+                break
+        if total in states and len(states[total][1]) == len(group_rows):
+            output = proposal.copy()
+            for rows, rate in zip(group_rows, states[total][1]):
+                for idx, qty, _ in rows:
+                    amount = line_amount(qty, rate)
+                    output.at[idx, "見積単価"] = rate
+                    output.at[idx, "見積金額"] = amount
+                    output.at[idx, "上乗せ額"] = amount - float(detail.at[idx, "原価金額"])
+            return output
+    return None
+
+
 def _allocate_group_markup(detail_df: pd.DataFrame, target_total: int, pool_similar: bool = True,
+                           *, allow_low_price_cap_override: bool = False,
+                           balance_multiplier: Optional[float] = None) -> pd.DataFrame:
+    proposal = _allocate_markup_proposal(detail_df, target_total, pool_similar,
+        allow_low_price_cap_override=allow_low_price_cap_override, balance_multiplier=balance_multiplier)
+    if all(float(v).is_integer() for v in proposal["見積単価"]):
+        return proposal
+    for grouped in ((True, False) if pool_similar else (False,)):
+        result = _integer_quote_rates(detail_df, proposal, target_total, pool_similar=grouped,
+            allow_low_price_cap_override=allow_low_price_cap_override, balance_multiplier=balance_multiplier)
+        if result is not None:
+            return result
+    raise ValueError("整数円の単価では指定額に一致する配分を確定できません。単価や上乗せ額を見直してください。")
+
+
+def _allocate_markup_proposal(detail_df: pd.DataFrame, target_total: int, pool_similar: bool = True,
                            *, allow_low_price_cap_override: bool = False,
                            balance_multiplier: Optional[float] = None) -> pd.DataFrame:
     from markup_rules import LUMP_MAX_ADD, LUMP_MAX_RATIO, quantity_steps, exact_remainder, natural_rate_tick, measured_add_cap, fixed_price
@@ -1494,7 +1600,7 @@ def _allocate_group_markup(detail_df: pd.DataFrame, target_total: int, pool_simi
                 pooled.at[indices[0], "数量"] = out.loc[indices, "数量"].sum()
                 pooled.at[indices[0], "原価金額"] = out.loc[indices, "原価金額"].sum()
             try:
-                allocated = _allocate_group_markup(pooled, target_total, pool_similar=False,
+                allocated = _allocate_markup_proposal(pooled, target_total, pool_similar=False,
                     allow_low_price_cap_override=allow_low_price_cap_override,
                     balance_multiplier=balance_multiplier)
                 for indices in groups.values():

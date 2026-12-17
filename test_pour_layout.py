@@ -185,16 +185,22 @@ class PourLayoutTest(unittest.TestCase):
         self.assertEqual(hashlib.sha256(TEMPLATE_PATH.read_bytes()).hexdigest(),before)
         with fitz.open(stream=result.pdf_data,filetype='pdf') as pdf:self.assertEqual(len(pdf),len(w.sheetnames))
 
-    def test_fractional_quantity_and_unit_price_are_not_hidden_by_integer_format(self):
+    def test_fractional_quantity_is_preserved_and_fractional_rate_blocks_export(self):
         e=example((1,),sources=1)
         item=e.categories[0].items[0]
-        item.qty=.125;item.unit_price=2000.5;item.amount=250
+        item.qty=.125; item.unit_price=2000.5; item.amount=250
+        blocked=fill_estimate_v2(e,save_to_disk=False)
+        self.assertFalse(blocked.ok)
+        self.assertTrue(any('整数円' in message for message in blocked.errors))
+        self.assertIsNone(blocked.pdf_data)
+        self.assertIsNone(blocked.data)
+        item.unit_price=2000
         result,w=self.output(e)
         self.assertIn('#',w['明細1']['D3'].number_format.split('.')[1])
-        self.assertIn('#',w['明細1']['F3'].number_format.split('.')[1])
+        self.assertEqual(w['明細1']['F3'].value,2000)
         with fitz.open(stream=result.pdf_data,filetype='pdf') as pdf:
             self.assertIn('0.125',pdf[1].get_text())
-            self.assertIn('2,000.5',pdf[1].get_text())
+            self.assertNotIn('2,000.5',pdf[1].get_text())
 
 
 if __name__=='__main__':unittest.main()

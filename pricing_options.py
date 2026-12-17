@@ -4,8 +4,9 @@ No network, source edits or inferred costs. Receipts bind the complete pricing
 context and the calculated proposal, so an old choice cannot follow new inputs.
 """
 from decimal import Decimal, ROUND_CEILING
+from math import ceil
 
-from markup_rules import fixed_price, line_amount, measured_add_cap
+from markup_rules import fixed_price, line_amount, measured_add_cap, overhead_requires_rounding
 
 
 def input_context(rows, targets, tax_rate, requested_discount, rounding=None):
@@ -60,6 +61,45 @@ def _extra_targets(groups, extra):
             for (t,_,_,profit),share in zip(groups,shares)]
 
 
+def _require_integer_quoted_rates(rows):
+    # Quantity and the supplier's original rate remain untouched.
+    for r in rows:
+        if r.get('__amount_only_calculation'):
+            continue
+        rate = Decimal(str(r['見積単価']))
+        if not rate.is_finite() or rate != rate.to_integral_value():
+            raise ValueError('見積単価は整数円で確定してください。原価を変えず、単価案または上乗せ額を見直してください。')
+
+
+
+def _require_rounded_overhead(rows):
+    if any(overhead_requires_rounding(row.get('品名'), row['見積金額']) for row in rows):
+        raise ValueError('諸経費を千円単位にし、差額は端数値引きの案で確認してください。')
+
+
+def _round_overhead_up(rows):
+    result = [dict(row) for row in rows]
+    for row in result:
+        amount = int(row['見積金額'])
+        if not overhead_requires_rounding(row.get('品名'), amount):
+            continue
+        if fixed_price(row.get('単価固定', False)):
+            raise ValueError('固定した諸経費が千円単位ではありません。固定単価を見直してください。')
+        qty = Decimal(str(row['数量']))
+        minimum = ((amount + 999) // 1000) * 1000
+        if qty <= 0:
+            raise ValueError('諸経費の数量を確認してください。')
+        start = max(ceil(Decimal(str(row['見積単価']))), ceil((Decimal(minimum) - Decimal('.5')) / qty))
+        for rate in range(start, start + 1001):
+            quoted = line_amount(qty, rate)
+            if quoted >= minimum and quoted % 1000 == 0:
+                row.update(見積単価=rate, 見積金額=quoted, 上乗せ額=quoted-int(row['原価金額']))
+                break
+        else:
+            raise ValueError('元の数量では諸経費を千円単位にできません。金額を確認してください。')
+    return result
+
+
 def build_options(rows, targets=(), tax_rate=.10, requested_discount=0, rounding=None):
     from estimate_review import allocate, clean, digest, integer
     rows = [{k:clean(v) for k,v in r.items()} for r in rows]
@@ -80,12 +120,19 @@ def build_options(rows, targets=(), tax_rate=.10, requested_discount=0, rounding
         limit = rounding['limit']
     try:
         base = allocate(rows, targets).to_dict('records')
+        _require_integer_quoted_rates(base)
         base_error = ''
     except ValueError as exc:
         base, base_error = None, str(exc)
     proposal = None
     proposal_error = ''
-    if desired_profit > 0:
+    try:
+        if base is not None:
+            _require_rounded_overhead(base)
+        overhead_issue = ''
+    except ValueError as exc:
+        overhead_issue = str(exc)
+    if desired_profit > 0 or overhead_issue:
         try:
             if rounding is not None:
                 from round_pricing import custom_candidate
@@ -122,12 +169,18 @@ def build_options(rows, targets=(), tax_rate=.10, requested_discount=0, rounding
                     if extra > limit:
                         continue
                     try:
-                        candidate = allocate(rows, _extra_targets(groups, extra)).to_dict('records')
+                        option = allocate(rows, _extra_targets(groups, extra)).to_dict('records')
+                        _require_integer_quoted_rates(option)
+                        candidate = option
                         break
                     except ValueError:
                         continue
                 if candidate is None:
                     raise ValueError('原価・数量・固定単価を守れる端数調整案がありません。条件の確認が必要です。')
+            if not requested_discount and rounding is None:
+                candidate = _round_overhead_up(candidate)
+            _require_rounded_overhead(candidate)
+            _require_integer_quoted_rates(candidate)
             desired_net = sum(int(r['原価金額']) for r in rows)+desired_profit
             discount = desired_net-sum(int(r['見積金額']) for r in candidate)
             if -limit <= discount < 0 or (rounding is not None and discount == 0):
@@ -139,8 +192,8 @@ def build_options(rows, targets=(), tax_rate=.10, requested_discount=0, rounding
                 proposal_error = f'単価を丸めると調整額が{-discount:,}円となり、端数調整の目安{limit:,}円を超えるため提案していません。'
         except ValueError as exc:
             proposal_error = str(exc)
-    return {'context_id':context, 'no_discount':None if base is None else {'rows':base,'totals':totals(base,0,tax_rate)},
-            'no_discount_error':base_error, 'proposal':proposal, 'proposal_error':proposal_error,
+    return {'context_id':context, 'no_discount':None if base is None or overhead_issue else {'rows':base,'totals':totals(base,0,tax_rate)},
+            'no_discount_error':base_error or overhead_issue, 'proposal':proposal, 'proposal_error':proposal_error,
             'desired_profit':desired_profit, 'adjustment_limit':limit}
 
 

@@ -85,3 +85,16 @@ def quantity_steps(qty, lump):
     # absorb the final yen with a two-decimal rate without changing the total.
     minimum_amount_step = (1 if qty <= 100 else fraction.numerator // math.gcd(fraction.numerator, fraction.denominator*100)) if not lump else int(fraction * minimum_rate_step)
     return minimum_amount_step, int(fraction * natural_rate_step)
+
+
+
+def overhead_name(name):
+    """Only listed general expenses, not other lump-sum work or legal benefits."""
+    import re
+    name = str(name or '').replace(' ', '').replace('　', '')
+    return bool(re.match(r'^(?:(?:現場|一般|工事))?諸経費(?:$|[（(・／/])', name))
+
+
+def overhead_requires_rounding(name, amount):
+    amount = Decimal(str(amount))
+    return overhead_name(name) and amount > 0 and amount % 1000 != 0
